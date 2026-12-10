@@ -52,6 +52,7 @@ button,input,select{font:inherit}
 .pt{font-size:var(--fs-tiny);color:var(--text-muted);margin-top:6px;display:flex;gap:6px;align-items:center}
 .pt b{color:var(--text-soft);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dot{width:10px;height:10px;border-radius:50%;flex:none}
+.dot-start{background:var(--sage)}.dot-end{background:var(--accent);box-shadow:0 0 0 1.5px var(--text)}
 .results{list-style:none;margin:6px 0 0;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md);overflow:hidden}
 .results:empty{display:none}
 .results li button{width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:var(--text);padding:9px 12px;cursor:pointer;font-size:var(--fs-body)}
@@ -67,10 +68,11 @@ button,input,select{font:inherit}
 .status{font-size:var(--fs-small);color:var(--text-soft);margin:0;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-md);padding:8px 12px}
 .status:empty{display:none}
 .status.err{color:var(--text);border-color:var(--err);font-weight:600}
-.drawbox{background:var(--raised);border:1px solid var(--accent);border-radius:var(--radius-lg);padding:12px}
+.drawbox{border-color:var(--accent)}
 .dnum{font:700 30px/1 var(--font-display)}.dnum span{font:500 14px var(--font-body);color:var(--text-muted)}
-.dbar{height:8px;border-radius:var(--radius-pill);background:var(--line);margin:10px 0;overflow:hidden}.dbar i{display:block;height:100%;width:0;background:var(--accent);border-radius:var(--radius-pill)}
-.drawbox .row{flex-wrap:wrap}
+.dbar{height:8px;border-radius:var(--radius-pill);background:var(--line);overflow:hidden}.dbar i{display:block;height:100%;width:0;background:var(--accent);border-radius:var(--radius-pill)}
+.dtop{display:flex;align-items:center;gap:14px}.dtop .dbar{flex:1}
+.drawbox .row{flex-wrap:wrap}.drawbox .row .btn{flex:0 1 auto;padding:0 12px}
 #editBtn[aria-pressed=true],.slT[aria-pressed=true]{background:var(--text);border-color:var(--text);color:var(--bg)}
 .saved{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .saved:empty{display:none}
@@ -78,8 +80,8 @@ button,input,select{font:inherit}
 .saved .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .saved .meta{font-size:var(--fs-tiny);color:var(--text-muted)}
 .saved .acts{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
-.hdl span{display:block;width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid #2b1812;box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:grab}
-.dpt span{display:block;width:12px;height:12px;border-radius:50%;background:#2b1812;border:2px solid #fff}
+.hdl span{display:block;width:16px;height:16px;border-radius:50%;background:var(--text);border:3px solid var(--bg);box-shadow:0 1px 4px rgba(0,0,0,.45);cursor:grab}
+.dpt span{display:block;width:12px;height:12px;border-radius:50%;background:var(--accent);border:2px solid var(--text)}
 .errbox{background:var(--bg);border:1px solid var(--err);border-radius:var(--radius-md);padding:10px 12px;font-size:var(--fs-small)}
 .errbox pre{white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;margin:6px 0 8px;max-height:120px;overflow:auto}
 .cands{display:flex;flex-direction:column;gap:8px}
@@ -100,7 +102,7 @@ button,input,select{font:inherit}
 .wps li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wps li button{border:0;background:none;color:var(--text-muted);width:32px;height:32px;border-radius:8px;cursor:pointer}
 .wps li button:hover{background:var(--line);color:var(--text)}
-.wpi span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#22262b;color:#fff;border:2px solid #fff;font:700 13px var(--font-body);box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.wpi span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--text);color:var(--bg);border:2px solid var(--bg);font:700 13px var(--font-body);box-shadow:0 1px 4px rgba(0,0,0,.45)}
 .note{font-size:var(--fs-tiny);color:var(--text-muted);line-height:1.5}
 .note a{color:var(--text)}
 </style>
@@ -113,11 +115,6 @@ button,input,select{font:inherit}
   </div>
   <div class="s-body">
 
-  <div>
-    <span class="lbl">Clicking the map sets</span>
-    <div class="seg" id="click"><button data-v="start">Start</button><button data-v="end" id="clickEnd">Finish</button><button data-v="wp">Stop</button><button data-v="avoid">Avoid zone</button></div>
-  </div>
-
   <div class="acc-group">
     <details class="acc" open>
       <summary><span class="h-sec">Route</span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
@@ -126,12 +123,12 @@ button,input,select{font:inherit}
         <div>
           <form class="field" id="fStart"><input type="text" class="input" id="qStart" placeholder="Start: address, park or place" aria-label="Start: address, park or place"><button class="btn-secondary" type="submit">Find</button><button class="btn-icon" type="button" id="locBtn" title="Use my location" aria-label="Use my location"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button></form>
           <ul class="results" id="rStart"></ul>
-          <div class="pt"><span class="dot" style="background:#1fbf6a"></span><span class="sr">Start: </span><b id="lStart">Not set. Search, or click the map.</b></div>
+          <div class="pt"><span class="dot dot-start"></span><span class="sr">Start: </span><b id="lStart">Not set. Search, or click the map.</b></div>
         </div>
         <div id="endBox">
           <form class="field" id="fEnd"><input type="text" class="input" id="qEnd" placeholder="Finish: address, park or place" aria-label="Finish: address, park or place"><button class="btn-secondary" type="submit">Find</button></form>
           <ul class="results" id="rEnd"></ul>
-          <div class="pt"><span class="dot" style="background:#ff4d6d"></span><span class="sr">Finish: </span><b id="lEnd">Not set</b></div>
+          <div class="pt"><span class="dot dot-end"></span><span class="sr">Finish: </span><b id="lEnd">Not set</b></div>
         </div>
         <div class="distrow"><input type="number" class="big-num" id="dist" min="0.5" max="60" step="0.1" aria-label="Distance"><input type="range" id="distR" min="1" max="26.2" step="0.1" aria-label="Distance slider"><div class="seg" id="unit" role="group" aria-label="Units"><button data-v="mi">mi</button><button data-v="km">km</button></div></div>
       </div>
@@ -140,7 +137,7 @@ button,input,select{font:inherit}
     <details class="acc">
       <summary><span class="h-sec">Stops</span><span class="value" id="vStops"></span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
       <div class="acc-body">
-        <p class="hint">Pick “Stop” above and click the map, or search below. Routes pass through stops in order. Drag a numbered stop on the map to move it.</p>
+        <p class="hint">Pick “Stop” on the map toolbar and click the map, or search below. Routes pass through stops in order. Drag a numbered stop on the map to move it.</p>
         <div>
           <form class="field" id="fWp"><input type="text" class="input" id="qWp" placeholder="Add a stop by name" aria-label="Add a stop by name"><button class="btn-secondary" type="submit">Find</button></form>
           <ul class="results" id="rWp"></ul>
@@ -152,7 +149,7 @@ button,input,select{font:inherit}
     <details class="acc">
       <summary><span class="h-sec">Areas to avoid</span><span class="value" id="vZones"></span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
       <div class="acc-body">
-        <p class="hint">Pick “Avoid zone” above, then drag a box on the map. Routes won’t enter it. Click a box to remove it. While you’re drawing, the map won’t pan; switch back to Start to move around.</p>
+        <p class="hint">Pick “Avoid zone” on the map toolbar, then drag a box on the map. Routes won’t enter it. Click a box to remove it. While you’re drawing, the map won’t pan; switch back to Start to move around.</p>
         <div class="pt" style="justify-content:space-between;margin-top:0"><b id="zCount">No zones yet</b><button class="btn sm" id="zClear">Clear all</button></div>
       </div>
     </details>
@@ -187,16 +184,6 @@ button,input,select{font:inherit}
   <div class="row"><button class="btn" id="more" disabled>More routes</button><button class="btn" id="altBtn" type="button">Hide others</button><button class="btn" id="gpx" disabled>Export GPX</button></div>
   <div class="row"><button class="btn" id="drawBtn">Draw my own</button><button class="btn" id="editBtn" disabled aria-pressed="false">Edit shape</button><button class="btn" id="saveBtn" disabled>Save</button></div>
   <form class="field" id="saveForm" hidden><input type="text" class="input" id="saveName" placeholder="Name this route" aria-label="Route name"><button class="btn" type="submit">Save</button><button class="btn" type="button" id="saveCancel">Cancel</button></form>
-  <div id="editHint" hidden><p class="hint">Drag the dots on the route to reshape it. Click the route line to add a dot; click a dot to remove it. With straight lines on (or holding Shift while you drag), the legs next to that dot become straight lines, for paths the map data is missing.</p><button class="btn sm slT" type="button" aria-pressed="false" style="margin-top:8px">Straight lines: off</button></div>
-
-  <div class="drawbox" id="drawBox" hidden>
-    <div class="dnum"><b id="dDone">0.00</b> <span>of <span id="dTarget"></span></span></div>
-    <div class="dbar"><i id="dBar"></i></div>
-    <p class="hint" style="margin:0 0 6px">Suggested routes are hidden while you draw.</p><p class="hint" id="dHint">Click the map to add points. Each click follows real paths from your last point. Hold Shift (or turn on straight lines) to draw a straight segment where a path is missing. To retrace a path, click along it; click the green start dot to finish the loop exactly there.</p>
-    <button class="btn sm slT" type="button" aria-pressed="false" style="margin-bottom:8px">Straight lines: off</button>
-    <div class="row"><button class="btn sm" id="dUndo" type="button">Undo</button><button class="btn sm" id="dClose" type="button">Close loop</button><button class="btn sm" id="dFinish" type="button">Finish</button><button class="btn sm" id="dCancel" type="button">Cancel</button></div>
-  </div>
-
   <p class="note">Loops, out-and-backs and A→B runs, with hills, footpaths and your no-go areas taken into account.<br><br>For WorkOutDoors: get the .gpx file onto your iPhone (AirDrop, email or iCloud Drive), open it and share it to WorkOutDoors.<br><br>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors; tiles by Esri and OpenTopoMap. Park and path data from OpenStreetMap via Overpass. Routing and elevation by <a href="https://github.com/valhalla/valhalla">Valhalla</a> on the FOSSGIS public server; please don’t hammer it.</p>
   </div>
 </aside>
@@ -212,17 +199,67 @@ button,input,select{font:inherit}
 .ehead span{color:var(--text-muted)}
 .fig{position:relative;min-height:0}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
 .fig text{font:12px var(--font-body);fill:var(--text-muted)}
-.zpop button{font:600 13px var(--font-body);border:0;border-radius:6px;padding:6px 10px;background:#b3261e;color:#fff;cursor:pointer}
+.zpop button{font:700 13px var(--font-body);border:0;border-radius:var(--radius-sm);padding:8px 12px;background:var(--accent);color:var(--on-accent);cursor:pointer}
+/* toolbar over the top of the map: click modes; the edit hint sits under it; the drawing card replaces it while drawing */
+.map-top{position:absolute;top:20px;left:400px;right:84px;z-index:500;display:flex;flex-direction:column;align-items:flex-start;gap:8px;pointer-events:none}
+.map-top>*{pointer-events:auto}
+.map-tools{padding:4px;border-radius:14px;max-width:100%}
+.map-tools .seg{background:transparent;padding:0}
+.map-tools .seg button{min-height:40px;padding:0 14px;white-space:nowrap}
+.map-card{padding:14px 16px;border-radius:var(--radius-lg);width:min(520px,100%);display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.map-card .dtop,.map-card .row{align-self:stretch}
+.map-top:has(#drawBox:not([hidden])) #tools{display:none}
+/* Leaflet chrome, restyled from theme.css */
+.leaflet-container{font-family:var(--font-body);background:var(--map-ground)}
+/* warm the neutral-gray Esri dark tiles slightly so they sit with the theme's browns */
+.tiles-dark{filter:sepia(.35) saturate(1.15) brightness(.95)}
+.leaflet-top.leaflet-right .leaflet-control{margin:20px 20px 0 0}
+.leaflet-top.leaflet-right .leaflet-control+.leaflet-control{margin-top:10px}
+.leaflet-bar,.leaflet-touch .leaflet-bar,.leaflet-control-layers,.leaflet-touch .leaflet-control-layers{border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow-float);background:var(--surface);overflow:hidden}
+.leaflet-bar a,.leaflet-touch .leaflet-bar a{width:var(--tap);height:var(--tap);line-height:var(--tap);background:var(--surface);color:var(--text);border-bottom:1px solid var(--line);font:400 22px/44px var(--font-body);border-radius:0}
+.leaflet-bar a:last-child{border-bottom:0}
+.leaflet-bar a:hover,.leaflet-bar a:focus{background:var(--raised);color:var(--text)}
+.leaflet-bar a.leaflet-disabled{background:var(--surface);color:var(--text-muted);opacity:.55}
+.leaflet-control-layers{color:var(--text)}
+.leaflet-control-layers-toggle,.leaflet-touch .leaflet-control-layers-toggle,.leaflet-retina .leaflet-control-layers-toggle{width:var(--tap);height:var(--tap);background-image:none;background-color:var(--text);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 3 9 5-9 5-9-5 9-5Z'/%3E%3Cpath d='m3 13 9 5 9-5'/%3E%3C/svg%3E") center/22px no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 3 9 5-9 5-9-5 9-5Z'/%3E%3Cpath d='m3 13 9 5 9-5'/%3E%3C/svg%3E") center/22px no-repeat}
+.leaflet-control-layers-expanded{padding:10px 14px;background:var(--surface);color:var(--text)}
+.leaflet-control-layers label{font-size:var(--fs-small);margin:6px 0;cursor:pointer}
+.leaflet-control-layers-selector{accent-color:var(--accent);margin-right:6px}
+.leaflet-control-layers-separator{border-top-color:var(--line)}
+.leaflet-container .leaflet-control-attribution{background:color-mix(in srgb,var(--bg) 82%,transparent);color:var(--text-muted);font-size:11px;padding:2px 8px;border-radius:8px 0 0 0}
+.leaflet-container .leaflet-control-attribution a{color:var(--text-soft)}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--surface);color:var(--text);box-shadow:var(--shadow-float)}
+.leaflet-popup-content-wrapper{border:1px solid var(--line);border-radius:var(--radius-md)}
+.leaflet-popup-content{margin:10px 12px}
+.leaflet-container a.leaflet-popup-close-button{color:var(--text-muted)}
+.leaflet-container a.leaflet-popup-close-button:hover{color:var(--text)}
+.leaflet-tooltip{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:8px;box-shadow:none;font-size:var(--fs-tiny)}
+.leaflet-tooltip-top:before{border-top-color:var(--line)}.leaflet-tooltip-bottom:before{border-bottom-color:var(--line)}.leaflet-tooltip-left:before{border-left-color:var(--line)}.leaflet-tooltip-right:before{border-right-color:var(--line)}
 /* phone: rough bottom sheet only; the real phone layout (and the elevation card on phones) is step 5 */
 @media(max-width:720px){
   .settings{left:0;right:0;top:auto;bottom:0;width:auto;max-height:58%;border-radius:26px 26px 0 0;border-bottom:0}
   .s-head{padding:14px 16px 0}.s-body{padding:12px 16px 20px}
   .settings .title{display:none}
   .elev{display:none}
+  .map-top{left:12px;right:12px;top:14px;align-items:stretch}
+  .map-tools .seg button{padding:0 6px}
+  .map-card{width:auto}
 }
 </style>
 <main class="main">
   <div id="map"></div>
+  <div class="map-top">
+    <div class="map-tools panel" id="tools" role="toolbar" aria-label="Clicking the map sets" title="Clicking the map sets">
+      <div class="seg" id="click"><button data-v="start">Start</button><button data-v="end" id="clickEnd">Finish</button><button data-v="wp">Stop</button><button data-v="avoid">Avoid zone</button></div>
+    </div>
+    <div class="map-card panel" id="editHint" hidden><p class="hint">Drag the dots on the route to reshape it. Click the route line to add a dot; click a dot to remove it. With straight lines on (or holding Shift while you drag), the legs next to that dot become straight lines, for paths the map data is missing.</p><button class="btn sm slT" type="button" aria-pressed="false">Straight lines: off</button></div>
+    <div class="map-card panel drawbox" id="drawBox" hidden>
+      <div class="dtop"><div class="dnum"><b id="dDone">0.00</b> <span>of <span id="dTarget"></span></span></div><div class="dbar"><i id="dBar"></i></div></div>
+      <p class="hint" id="dHint">Click the map to add points. Each click follows real paths from your last point. Hold Shift (or turn on straight lines) to draw a straight segment where a path is missing. To retrace a path, click along it; click the green start dot to finish the loop exactly there.</p>
+      <p class="hint">Suggested routes are hidden while you draw.</p>
+      <div class="row"><button class="btn sm" id="dUndo" type="button">Undo</button><button class="btn sm" id="dClose" type="button">Close loop</button><button class="btn sm" id="dFinish" type="button">Finish</button><button class="btn sm" id="dCancel" type="button">Cancel</button><button class="btn sm slT" type="button" aria-pressed="false">Straight lines: off</button></div>
+    </div>
+  </div>
   <section class="elev panel" aria-label="Elevation">
     <div class="ehead"><strong>Elevation</strong><span id="eInfo">Find routes to see the profile.</span></div>
     <div class="fig" id="efig"><svg id="esvg"></svg></div>
@@ -438,13 +475,15 @@ $('#errcopy').addEventListener('click',async()=>{const t=$('#errtxt').textConten
 /* ---------- map ---------- */
 const map=L.map('map',{zoomControl:false}).setView(st.start||[38.637,-90.285],st.start?14:13);
 const esri=n=>`https://server.arcgisonline.com/ArcGIS/rest/services/${n}/MapServer/tile/{z}/{y}/{x}`;
+const dark=n=>L.tileLayer(esri('Canvas/World_Dark_Gray_'+n),{maxZoom:19,maxNativeZoom:16,className:'tiles-dark',attribution:'Powered by <a href="https://www.esri.com">Esri</a> | Sources: Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS User Community'});
 const bases={
+  'Dark':L.layerGroup([dark('Base'),dark('Reference')]),
   'Streets':L.tileLayer(esri('World_Street_Map'),{maxZoom:19,attribution:'Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors'}),
   'Topo (trails & contours)':L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,subdomains:'abc',attribution:'© OpenStreetMap contributors, SRTM | © OpenTopoMap (CC-BY-SA)'}),
   'Satellite':L.tileLayer(esri('World_Imagery'),{maxZoom:19,attribution:'Tiles © Esri — Maxar, Earthstar Geographics'})
 };
-let baseName='Streets';try{baseName=localStorage.getItem('runRoutePlannerBase')||baseName}catch(e){}
-(bases[baseName]||bases.Streets).addTo(map);
+let baseName='Dark';try{baseName=localStorage.getItem('runRoutePlannerBase')||baseName}catch(e){}
+(bases[baseName]||bases.Dark).addTo(map);
 L.control.zoom({position:'topright'}).addTo(map);
 L.control.layers(bases,null,{position:'topright'}).addTo(map);
 function fitOpts(){const m=map.getContainer().getBoundingClientRect(),s=$('.settings').getBoundingClientRect(),e=$('.elev').getBoundingClientRect();let l=30,t=30,r=30,b=30;if(s.width<m.width-200)l=s.right-m.left+20;else b=m.bottom-s.top+20;if(e.height)b=Math.max(b,m.bottom-e.top+20);if(m.width-l-r<140)l=30;if(m.height-t-b<140)b=30;return{paddingTopLeft:[l,t],paddingBottomRight:[r,b]}}
@@ -463,31 +502,31 @@ function drawWps(){wpLayer.clearLayers();
   $('#wList').innerHTML=st.wps.map((w,i)=>`<li><b>${i+1}</b><span>${esc(st.wpn[i])}</span><button data-r="${i}" aria-label="Remove stop ${i+1}">✕</button></li>`).join('');sums()}
 function removeWp(i){st.wps.splice(i,1);st.wpn.splice(i,1);save();drawWps()}
 $('#wList').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(b)removeWp(+b.dataset.r)});
-function drawZones(){zoneLayer.clearLayers();st.zones.forEach((z,i)=>{const sty={color:'#b3261e',weight:2,dashArray:'6 5',fillColor:'#b3261e',fillOpacity:.14,bubblingMouseEvents:false};const c=(z.b?L.rectangle(z.b,sty):L.circle(z.c,Object.assign({radius:z.r},sty))).addTo(zoneLayer);const d=document.createElement('div');d.className='zpop';const b=document.createElement('button');b.textContent='Remove this zone';b.onclick=()=>{st.zones.splice(i,1);save();map.closePopup();drawZones()};d.appendChild(b);c.bindPopup(d)});
+function drawZones(){zoneLayer.clearLayers();st.zones.forEach((z,i)=>{const sty={color:cv('--avoid-stroke'),weight:2,dashArray:'5 4',fillColor:cv('--avoid-fill'),fillOpacity:1,bubblingMouseEvents:false};const c=(z.b?L.rectangle(z.b,sty):L.circle(z.c,Object.assign({radius:z.r},sty))).addTo(zoneLayer);const d=document.createElement('div');d.className='zpop';const b=document.createElement('button');b.textContent='Remove this zone';b.onclick=()=>{st.zones.splice(i,1);save();map.closePopup();drawZones()};d.appendChild(b);c.bindPopup(d)});
   $('#zCount').textContent=st.zones.length?`${st.zones.length} zone${st.zones.length>1?'s':''} avoided`:'No zones yet';$('#zClear').disabled=!st.zones.length;sums()}
 $('#zClear').addEventListener('click',()=>{st.zones=[];save();drawZones()});
 
 /* drag-to-draw avoid boxes */
 const mc=map.getContainer();let drawing=null;
 function setAvoidMode(){const on=st.click==='avoid';if(on){map.dragging.disable();mc.style.touchAction='none'}else{map.dragging.enable();mc.style.touchAction=''}mc.classList.toggle('avoiding',on)}
-mc.addEventListener('pointerdown',e=>{if(st.click!=='avoid'||e.button>0)return;if(e.target.closest('.leaflet-control,.leaflet-popup,.leaflet-interactive'))return;e.preventDefault();const a=map.mouseEventToLatLng(e);drawing={a,rect:L.rectangle([a,a],{color:'#b3261e',weight:2,dashArray:'6 5',fillColor:'#b3261e',fillOpacity:.14,interactive:false}).addTo(map)};try{mc.setPointerCapture(e.pointerId)}catch(err){}});
+mc.addEventListener('pointerdown',e=>{if(st.click!=='avoid'||e.button>0)return;if(e.target.closest('.leaflet-control,.leaflet-popup,.leaflet-interactive'))return;e.preventDefault();const a=map.mouseEventToLatLng(e);drawing={a,rect:L.rectangle([a,a],{color:cv('--avoid-stroke'),weight:2,dashArray:'5 4',fillColor:cv('--avoid-fill'),fillOpacity:1,interactive:false}).addTo(map)};try{mc.setPointerCapture(e.pointerId)}catch(err){}});
 mc.addEventListener('pointermove',e=>{if(!drawing)return;drawing.rect.setBounds(L.latLngBounds(drawing.a,map.mouseEventToLatLng(e)))});
 function endDraw(e){if(!drawing)return;const b=drawing.rect.getBounds();drawing.rect.remove();drawing=null;
   const sw=map.latLngToContainerPoint(b.getSouthWest()),ne=map.latLngToContainerPoint(b.getNorthEast());if(Math.abs(ne.x-sw.x)<12||Math.abs(ne.y-sw.y)<12)return;
   st.zones.push({b:[[+b.getSouth().toFixed(6),+b.getWest().toFixed(6)],[+b.getNorth().toFixed(6),+b.getEast().toFixed(6)]]});save();drawZones();if(cands.length)say('Zone added. Tap Find routes to re-plan around it.')}
 mc.addEventListener('pointerup',endDraw);mc.addEventListener('pointercancel',()=>{if(drawing){drawing.rect.remove();drawing=null}});
 function drawPins(){pinLayer.clearLayers();$('#lStart').textContent=st.start?st.startName:'Not set. Search, or click the map.';$('#lEnd').textContent=st.end?st.endName:'Not set';
-  if(st.start)L.circleMarker(st.start,{radius:9,color:'#fff',weight:3,fillColor:'#1fbf6a',fillOpacity:1}).addTo(pinLayer).bindTooltip('Start');
-  if(st.mode==='p2p'&&st.end)L.circleMarker(st.end,{radius:9,color:'#fff',weight:3,fillColor:'#ff4d6d',fillOpacity:1}).addTo(pinLayer).bindTooltip('Finish')}
-function drawMap(fit){routeLayer.clearLayers();const alt=cv('--alt'),acc=cv('--route'),showAlts=st.showAlts!==false&&!draw&&!editing;cands.forEach((c,i)=>{if(i===sel||!showAlts)return;L.polyline(c.pts,{color:alt,weight:4,opacity:.7}).addTo(routeLayer).on('click',ev=>{L.DomEvent.stop(ev);pick(i)})});
-  const c=draw?null:cands[sel];if(c){L.polyline(c.pts,{color:'#fff',weight:9,opacity:.9,interactive:false}).addTo(routeLayer);const ln=L.polyline(c.pts,{color:acc,weight:editing?7:5,interactive:editing,bubblingMouseEvents:false}).addTo(routeLayer);if(editing){ln.on('click',ev=>{L.DomEvent.stop(ev);insertHandle(c,[ev.latlng.lat,ev.latlng.lng])});drawHandles(c)}if(fit)map.fitBounds(L.latLngBounds(c.pts),fitOpts())}
-  if(hoverMk)hoverMk.remove();hoverMk=L.circleMarker([0,0],{radius:7,color:'#fff',weight:2,fillColor:'#111',fillOpacity:1,interactive:false})}
+  if(st.start)L.circleMarker(st.start,{radius:9,color:cv('--bg'),weight:3,fillColor:cv('--sage'),fillOpacity:1}).addTo(pinLayer).bindTooltip('Start');
+  if(st.mode==='p2p'&&st.end)L.circleMarker(st.end,{radius:9,color:cv('--text'),weight:3,fillColor:cv('--accent'),fillOpacity:1}).addTo(pinLayer).bindTooltip('Finish')}
+function drawMap(fit){routeLayer.clearLayers();const alt=cv('--alt'),acc=cv('--route'),showAlts=st.showAlts!==false&&!draw&&!editing;cands.forEach((c,i)=>{if(i===sel||!showAlts)return;L.polyline(c.pts,{color:cv('--bg'),weight:7,opacity:.45,interactive:false}).addTo(routeLayer);L.polyline(c.pts,{color:alt,weight:4,opacity:.85}).addTo(routeLayer).on('click',ev=>{L.DomEvent.stop(ev);pick(i)})});
+  const c=draw?null:cands[sel];if(c){L.polyline(c.pts,{color:cv('--text'),weight:9,opacity:.9,interactive:false}).addTo(routeLayer);const ln=L.polyline(c.pts,{color:acc,weight:editing?7:5,interactive:editing,bubblingMouseEvents:false}).addTo(routeLayer);if(editing){ln.on('click',ev=>{L.DomEvent.stop(ev);insertHandle(c,[ev.latlng.lat,ev.latlng.lng])});drawHandles(c)}if(fit)map.fitBounds(L.latLngBounds(c.pts),fitOpts())}
+  if(hoverMk)hoverMk.remove();hoverMk=L.circleMarker([0,0],{radius:7,color:cv('--bg'),weight:3,fillColor:cv('--text'),fillOpacity:1,interactive:false})}
 
 
 /* ---------- draw my own ---------- */
 let draw=null,editing=false;const drawLayer=L.layerGroup().addTo(map);
 function drawUpdate(){drawLayer.clearLayers();if(!draw)return;const acc=cv('--route');const pts=[].concat(...draw.segs.map((g,i)=>i?g.slice(1):g));
-  if(pts.length>1){L.polyline(pts,{color:'#fff',weight:8,opacity:.9,interactive:false}).addTo(drawLayer);L.polyline(pts,{color:acc,weight:5,dashArray:'1 9',lineCap:'round',interactive:false}).addTo(drawLayer);L.polyline(pts,{color:acc,weight:4,opacity:.8,interactive:false}).addTo(drawLayer)}
+  if(pts.length>1){L.polyline(pts,{color:cv('--text'),weight:8,opacity:.9,interactive:false}).addTo(drawLayer);L.polyline(pts,{color:acc,weight:5,dashArray:'1 9',lineCap:'round',interactive:false}).addTo(drawLayer);L.polyline(pts,{color:acc,weight:4,opacity:.8,interactive:false}).addTo(drawLayer)}
   draw.w.slice(1).forEach(q=>L.marker(q,{interactive:false,icon:L.divIcon({className:'dpt',html:'<span></span>',iconSize:[12,12],iconAnchor:[6,6]})}).addTo(drawLayer));
   const done=pts.length>1?cum(pts).at(-1):0,T=target(),back=draw.w.length>1&&!draw.closed?hav(draw.w.at(-1),st.start)*1.25:0;
   $('#dDone').textContent=(done/M_PER()).toFixed(2);$('#dTarget').textContent=`${st.dist} ${st.unit} target`;$('#dBar').style.width=Math.min(100,done/T*100)+'%';
