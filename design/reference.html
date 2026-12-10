@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Running route planner — design reference (H · Floating, Terracotta &amp; sage)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&display=swap">
+<link rel="stylesheet" href="theme.css">
+<style>
+/* ---------- Layout: H · Floating ----------
+   Desktop: full-screen map; settings panel floats top-left;
+   map tools float top; elevation card floats bottom-right.
+   Phone (<= 720px): settings become a bottom sheet; map tools sit under the top edge. */
+.app { position: relative; min-height: 100vh; overflow: hidden; }
+#map { position: absolute; inset: 0; background: var(--map-ground); }  /* Leaflet mounts here */
+#map svg { width: 100%; height: 100%; display: block; }
+
+.settings { position: absolute; left: 20px; top: 20px; width: 360px; max-height: calc(100vh - 40px); overflow-y: auto;
+            box-sizing: border-box; padding: 22px; display: flex; flex-direction: column; gap: 14px; z-index: 500; }
+.map-tools { position: absolute; top: 20px; left: 400px; z-index: 500; display: flex; gap: 4px; padding: 4px; border-radius: 14px; }
+.map-tools .seg { background: transparent; padding: 0; }
+.map-tools .seg button { min-height: 40px; padding: 0 14px; }
+.zoom { position: absolute; top: 20px; right: 20px; z-index: 500; display: flex; flex-direction: column; overflow: hidden; border-radius: var(--radius-md); }
+.zoom button { width: 44px; height: 44px; border: 0; background: transparent; color: var(--text); font-size: 20px; }
+.zoom button + button { border-top: 1px solid var(--line); }
+.elev { position: absolute; right: 20px; bottom: 20px; width: min(640px, calc(100% - 440px)); z-index: 500;
+        box-sizing: border-box; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.elev h2 { font-family: var(--font-display); font-style: italic; font-size: 22px; font-weight: 600; margin: 0; }
+.row { display: flex; align-items: center; gap: 8px; }
+.between { justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.stats { display: flex; gap: 20px; font-size: var(--fs-small); color: var(--text-muted); }
+.stats strong { font-family: var(--font-display); font-size: 19px; color: var(--text); }
+.sheet-handle { display: none; }
+
+@media (max-width: 720px) {
+  .settings { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 62vh;
+              border-radius: 26px 26px 0 0; border-bottom: 0; padding: 10px 16px 20px; }
+  .sheet-handle { display: block; align-self: center; width: 40px; height: 4px; border-radius: 2px; background: var(--line); }
+  .settings .title { display: none; }
+  .map-tools { left: 12px; right: 12px; top: 14px; }
+  .map-tools .seg { flex: 1; }
+  .zoom { display: none; }          /* pinch to zoom on phones */
+  .elev { display: none; }          /* show as a sheet/tab once routes are found */
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- MAP (replace the drawing with Leaflet: L.map('map') ) -->
+  <div id="map" aria-label="Map">
+    <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Illustration: loop route, two stops, one avoided area">
+      <rect x="-200" y="-200" width="800" height="700" fill="#1F1B18"/>
+      <rect x="205" y="35" width="165" height="120" rx="16" fill="#262C20"/>
+      <path d="M-40 235 C 70 205 160 265 250 235 S 370 200 440 218" fill="none" stroke="#1D2326" stroke-width="40" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+      <path d="M-200 60 H600 M-200 120 H600 M-200 180 H600 M-20 -200 V500 M60 -200 V500 M140 -200 V500 M220 -200 V35 M300 155 V500 M380 -200 V500" fill="none" stroke="#352E28" stroke-width="6" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+      <circle cx="165" cy="62" r="24" fill="rgba(217,115,78,0.08)" stroke="#D9734E" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>
+      <path d="M140 180 V120 H220 V70 C240 45 330 40 352 70 V150 L300 180 Z" fill="none" stroke="#D9734E" stroke-width="4" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+      <circle cx="220" cy="95" r="4.5" fill="#EFE8DD"/><text x="220" y="96.6" font-size="4.6" font-weight="700" fill="#1A1714" text-anchor="middle" font-family="DM Sans, sans-serif">1</text>
+      <circle cx="352" cy="110" r="4.5" fill="#EFE8DD"/><text x="352" y="111.6" font-size="4.6" font-weight="700" fill="#1A1714" text-anchor="middle" font-family="DM Sans, sans-serif">2</text>
+      <circle cx="140" cy="180" r="4" fill="#9DB58A" stroke="#1A1714" stroke-width="3" vector-effect="non-scaling-stroke"/>
+    </svg>
+  </div>
+
+  <!-- MAP TOOLS: what a click/tap on the map places -->
+  <div class="map-tools panel" role="toolbar" aria-label="Clicking the map sets">
+    <div class="seg">
+      <button aria-pressed="true">Start</button>
+      <button aria-pressed="false">Stop</button>
+      <button aria-pressed="false">Avoid zone</button>
+    </div>
+  </div>
+  <div class="zoom panel">
+    <button aria-label="Zoom in">+</button>
+    <button aria-label="Zoom out">−</button>
+  </div>
+
+  <!-- SETTINGS PANEL (desktop: floating card; phone: bottom sheet) -->
+  <aside class="settings panel" aria-label="Route settings">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <h1 class="title">Running route planner</h1>
+
+    <div class="acc-group">
+      <!-- Route: open by default -->
+      <details class="acc" open>
+        <summary><span class="h-sec">Route</span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <div class="acc-body">
+          <div class="seg" role="group" aria-label="Route type">
+            <button aria-pressed="true">Loop</button>
+            <button aria-pressed="false">Out &amp; back</button>
+            <button aria-pressed="false">A → B</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <div class="row">
+              <label for="start" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Start</label>
+              <input id="start" class="input" style="flex:1" placeholder="Start: address, park or place">
+              <button class="btn-secondary">Find</button>
+              <button class="btn-icon" aria-label="Use my location"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+            </div>
+            <div class="row" style="font-size:12px;color:var(--text-soft)"><span class="status-dot"></span>Dropped pin 38.8440, −92.1368</div>
+          </div>
+          <div class="row" style="gap:12px">
+            <span class="big-num">5</span>
+            <input type="range" min="1" max="26" step="0.5" value="5" aria-label="Distance" style="flex:1;min-width:0">
+            <div class="seg" role="group" aria-label="Units"><button aria-pressed="true">mi</button><button aria-pressed="false">km</button></div>
+          </div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary><span class="h-sec">Stops</span><span class="value">2 stops</span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <div class="acc-body">
+          <p class="muted" style="margin:0;font-size:13px">Pick “Stop” on the map toolbar and click the map, or search. Routes pass through stops in order; drag a numbered stop to move it.</p>
+          <div class="row"><input class="input" style="flex:1" placeholder="Add a stop by name" aria-label="Add a stop by name"><button class="btn-secondary">Find</button></div>
+          <div class="row"><span class="stop-num">1</span>Water fountain</div>
+          <div class="row"><span class="stop-num">2</span>Lake overlook</div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary><span class="h-sec">Areas to avoid</span><span class="value">1 · Medium</span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <div class="acc-body">
+          <p class="muted" style="margin:0;font-size:13px">Pick “Avoid zone” on the map toolbar, then click the map to drop a circle routes won’t enter. Click a circle to remove it.</p>
+          <div class="seg" role="group" aria-label="Avoid zone size"><button aria-pressed="false">Small</button><button aria-pressed="true">Medium</button><button aria-pressed="false">Large</button></div>
+          <div class="row between"><span class="muted">1 zone</span><button class="btn-secondary">Clear all</button></div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary><span class="h-sec">Terrain</span><span class="value">Any</span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <div class="acc-body">
+          <div class="seg" role="group" aria-label="Terrain"><button aria-pressed="true">Any</button><button aria-pressed="false">Least climbing</button><button aria-pressed="false">Gentlest grades</button></div>
+        </div>
+      </details>
+
+      <details class="acc">
+        <summary><span class="h-sec">Paths and parks</span><span class="value">Prefer</span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <div class="acc-body">
+          <div class="seg" role="group" aria-label="Paths and parks"><button aria-pressed="false">No preference</button><button aria-pressed="true">Prefer</button><button aria-pressed="false">Strongly prefer</button></div>
+          <p class="muted" style="margin:0;font-size:13px">Favours footpaths, trails and park paths over roads and sidewalks.</p>
+        </div>
+      </details>
+    </div>
+
+    <button class="btn-primary">Find routes</button>
+  </aside>
+
+  <!-- ELEVATION / RESULTS CARD -->
+  <section class="elev panel" aria-label="Elevation">
+    <div class="row between">
+      <h2>Elevation</h2>
+      <div class="row" role="group" aria-label="Route options" style="gap:4px">
+        <button class="pill" aria-pressed="true">Route 1</button>
+        <button class="pill" aria-pressed="false">Route 2</button>
+        <button class="pill" aria-pressed="false">Route 3</button>
+      </div>
+    </div>
+    <svg viewBox="0 0 600 100" preserveAspectRatio="none" style="width:100%;height:70px;display:block" role="img" aria-label="Elevation profile">
+      <path d="M0 70 L40 65 L80 60 L120 62 L160 50 L200 40 L240 44 L280 35 L320 38 L360 52 L400 58 L440 55 L480 62 L520 68 L560 66 L600 70 L600 100 L0 100 Z" fill="#D9734E" fill-opacity="0.18"/>
+      <path d="M0 70 L40 65 L80 60 L120 62 L160 50 L200 40 L240 44 L280 35 L320 38 L360 52 L400 58 L440 55 L480 62 L520 68 L560 66 L600 70" fill="none" stroke="#D9734E" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    </svg>
+    <div class="row between">
+      <div class="stats"><span><strong>5.1</strong> mi</span><span><strong>+82</strong> ft</span><span><strong>3%</strong> max</span></div>
+      <div class="row"><button class="btn-secondary">More routes</button><button class="btn-secondary">Export GPX</button></div>
+    </div>
+  </section>
+
+</div>
+</body>
+</html>
