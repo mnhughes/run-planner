@@ -24,6 +24,7 @@ button,input,select{font:inherit}
 <body>
 <style>
 .app{position:relative;height:100vh;height:100dvh;overflow:hidden}
+.sheet{display:contents}.sheet-bar{display:none}
 /* settings: floating card (theme .panel) with a fixed head (title, status, errors) and a scrolling body */
 .settings{position:absolute;left:20px;top:20px;width:360px;max-height:calc(100% - 40px);z-index:500;display:flex;flex-direction:column;overflow:hidden}
 .s-head{padding:22px 22px 0;display:flex;flex-direction:column;gap:10px;flex:none}
@@ -45,6 +46,8 @@ button,input,select{font:inherit}
 .btn:hover:not(:disabled){background:var(--raised)}
 .btn.sm{min-height:34px;font-size:var(--fs-small);padding:0 10px}
 .btn-primary{width:100%;flex:none}
+/* Find routes stays in view at the bottom of the scrolling settings */
+#go{position:sticky;bottom:14px;z-index:1;box-shadow:0 14px 0 var(--surface),0 -8px 10px 2px var(--surface)}
 .btn-secondary:hover:not(:disabled),.btn-icon:hover:not(:disabled){background:var(--raised)}
 .acc[open] .btn-secondary:hover:not(:disabled),.acc[open] .btn-icon:hover:not(:disabled),.acc[open] .btn:hover:not(:disabled){background:var(--line)}
 .btn:disabled,.btn-primary:disabled,.btn-secondary:disabled,.btn-icon:disabled{opacity:.5;cursor:default}
@@ -107,6 +110,8 @@ button,input,select{font:inherit}
 .note a{color:var(--text)}
 </style>
 <div class="app">
+<div class="sheet">
+<div class="sheet-bar"><button class="sheet-handle" id="sheetMin" type="button" aria-label="Collapse or expand this panel"><i></i></button><div class="seg" id="sheetTabs" role="group" aria-label="Panel"><button data-v="plan" aria-pressed="true">Plan</button><button data-v="routes" aria-pressed="false">Routes</button></div></div>
 <aside class="settings panel" aria-label="Route settings">
   <div class="s-head">
     <h1 class="title">Running route planner</h1>
@@ -183,6 +188,17 @@ button,input,select{font:inherit}
   <p class="note">Loops, out-and-backs and A→B runs, with hills, footpaths and your no-go areas taken into account.<br><br>For WorkOutDoors: get the .gpx file onto your iPhone (AirDrop, email or iCloud Drive), open it and share it to WorkOutDoors.<br><br>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors; tiles by Esri and OpenTopoMap. Park and path data from OpenStreetMap via Overpass. Routing and elevation by <a href="https://github.com/valhalla/valhalla">Valhalla</a> on the FOSSGIS public server; please don’t hammer it.</p>
   </div>
 </aside>
+<section class="elev panel" aria-label="Routes and elevation">
+  <div class="etop"><h2>Elevation</h2><div class="cands" id="cands" role="group" aria-label="Route options"></div></div>
+  <div class="ehead">
+    <div class="elabel" id="eLabel"></div>
+    <div class="erow"><div class="stats" id="eStats"></div><span class="einfo" id="eInfo">Find routes to see the profile.</span></div>
+  </div>
+  <div class="fig" id="efig"><svg id="esvg"></svg></div>
+  <div class="acts" role="group" aria-label="Route actions"><button class="btn sm" id="more" disabled>More routes</button><button class="btn sm" id="altBtn" type="button">Hide others</button><button class="btn sm" id="drawBtn">Draw my own</button><button class="btn sm" id="editBtn" disabled aria-pressed="false">Edit shape</button><button class="btn sm" id="saveBtn" disabled>Save</button><button class="btn sm" id="gpx" disabled>Export GPX</button></div>
+  <form class="field" id="saveForm" hidden><input type="text" class="input" id="saveName" placeholder="Name this route" aria-label="Route name"><button class="btn" type="submit">Save</button><button class="btn" type="button" id="saveCancel">Cancel</button></form>
+</section>
+</div>
 
 <style>
 .main{position:absolute;inset:0}
@@ -204,7 +220,7 @@ button,input,select{font:inherit}
 .elev .fig{height:88px}
 .elev:has(#cands:empty) .fig{display:none}
 .acts{display:flex;flex-wrap:wrap;gap:6px}
-.fig{position:relative;min-height:0}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig{position:relative;min-height:0}.fig>svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .fig text{font:12px var(--font-body);fill:var(--text-muted)}
 .zpop button{font:700 13px var(--font-body);border:0;border-radius:var(--radius-sm);padding:8px 12px;background:var(--accent);color:var(--on-accent);cursor:pointer}
 /* toolbar over the top of the map: click modes; the edit hint sits under it; the drawing card replaces it while drawing */
@@ -242,15 +258,40 @@ button,input,select{font:inherit}
 .leaflet-container a.leaflet-popup-close-button:hover{color:var(--text)}
 .leaflet-tooltip{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:8px;box-shadow:none;font-size:var(--fs-tiny)}
 .leaflet-tooltip-top:before{border-top-color:var(--line)}.leaflet-tooltip-bottom:before{border-bottom-color:var(--line)}.leaflet-tooltip-left:before{border-left-color:var(--line)}.leaflet-tooltip-right:before{border-right-color:var(--line)}
-/* phone: rough bottom sheet only; the real phone layout (and the elevation card on phones) is step 5 */
+/* phone: settings and results share one bottom sheet with Plan / Routes tabs; the handle collapses it so the map is free */
 @media(max-width:720px){
-  .settings{left:0;right:0;top:auto;bottom:0;width:auto;max-height:58%;border-radius:26px 26px 0 0;border-bottom:0}
-  .s-head{padding:14px 16px 0}.s-body{padding:12px 16px 20px}
+  .sheet{display:flex;flex-direction:column;position:absolute;left:0;right:0;bottom:0;z-index:500;max-height:62%;background:var(--surface);border:1px solid var(--line);border-bottom:0;border-radius:26px 26px 0 0;box-shadow:var(--shadow-float)}
+  .sheet-bar{display:flex;flex-direction:column;gap:4px;padding:0 16px 10px;flex:none}
+  .sheet-handle{align-self:center;width:88px;height:24px;border:0;background:none;display:grid;place-items:center;padding:0}
+  .sheet-handle i{display:block;width:40px;height:4px;border-radius:2px;background:var(--line)}
+  .settings,.elev{position:static;width:auto;max-height:none;border:0;border-radius:0;box-shadow:none;background:none;min-height:0;flex:0 1 auto}
   .settings .title{display:none}
-  .elev{display:none}
-  .map-top{left:12px;right:12px;top:14px;align-items:stretch}
+  .s-head{padding:0 16px;gap:8px}
+  .s-head:has(.status:not(:empty)),.s-head:has(.errbox:not([hidden])){padding-bottom:10px}
+  .s-body{padding:0 16px 18px}
+  .elev{padding:0 16px 18px;overflow-y:auto}
+  .elev h2{display:none}
+  .cands{margin-left:0}
+  .app[data-sheet=routes] .s-body{display:none}
+  .app:not([data-sheet=routes]) .elev{display:none}
+  .app[data-min] .s-body,.app[data-min] .elev .fig,.app[data-min] .acts,.app[data-min] .einfo,.app[data-min] #saveForm{display:none}
+  .app[data-min] .elev{padding-bottom:12px}
+  .btn.sm{min-height:40px}
+  .map-top{left:12px;right:12px;top:12px;align-items:stretch}
   .map-tools .seg button{padding:0 6px}
-  .map-card{width:auto}
+  .map-card{width:auto;padding:12px 14px;gap:8px}
+  .map-card .hint{font-size:var(--fs-tiny)}
+  .leaflet-control-zoom{display:none}
+  .leaflet-top.leaflet-right{top:52px}
+  .leaflet-top.leaflet-right .leaflet-control{margin:12px 12px 0 0}
+  .leaflet-bottom{bottom:var(--sheet-h,0px)}
+  .leaflet-container .leaflet-control-attribution{font-size:10px}
+}
+/* fingers: bigger grab areas around edit handles and stop markers, and a bigger hide button on route pills */
+@media(pointer:coarse){
+  .hdl::after{content:"";position:absolute;inset:-14px;border-radius:50%}
+  .wpi::after{content:"";position:absolute;inset:-9px;border-radius:50%}
+  .cand .x{width:32px;height:32px}
 }
 </style>
 <main class="main">
@@ -267,16 +308,6 @@ button,input,select{font:inherit}
       <div class="row"><button class="btn sm" id="dUndo" type="button">Undo</button><button class="btn sm" id="dClose" type="button">Close loop</button><button class="btn sm" id="dFinish" type="button">Finish</button><button class="btn sm" id="dCancel" type="button">Cancel</button><button class="btn sm slT" type="button" aria-pressed="false">Straight lines: off</button></div>
     </div>
   </div>
-  <section class="elev panel" aria-label="Routes and elevation">
-    <div class="etop"><h2>Elevation</h2><div class="cands" id="cands" role="group" aria-label="Route options"></div></div>
-    <div class="ehead">
-      <div class="elabel" id="eLabel"></div>
-      <div class="erow"><div class="stats" id="eStats"></div><span class="einfo" id="eInfo">Find routes to see the profile.</span></div>
-    </div>
-    <div class="fig" id="efig"><svg id="esvg"></svg></div>
-    <div class="acts" role="group" aria-label="Route actions"><button class="btn sm" id="more" disabled>More routes</button><button class="btn sm" id="altBtn" type="button">Hide others</button><button class="btn sm" id="drawBtn">Draw my own</button><button class="btn sm" id="editBtn" disabled aria-pressed="false">Edit shape</button><button class="btn sm" id="saveBtn" disabled>Save</button><button class="btn sm" id="gpx" disabled>Export GPX</button></div>
-    <form class="field" id="saveForm" hidden><input type="text" class="input" id="saveName" placeholder="Name this route" aria-label="Route name"><button class="btn" type="submit">Save</button><button class="btn" type="button" id="saveCancel">Cancel</button></form>
-  </section>
 </main>
 </div>
 
@@ -295,6 +326,12 @@ const save=()=>{try{localStorage.setItem('runRoutePlanner',JSON.stringify(st))}c
 let cands=[],sel=-1,busy=false,batch=0,directLen=null,hoverMk=null;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+/* phone bottom sheet: which tab shows (plan / routes) and whether it is collapsed. On wide screens these attributes change nothing. */
+const app=$('.app');
+function sheet(v){app.dataset.sheet=v;app.removeAttribute('data-min');document.querySelectorAll('#sheetTabs button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===v)))}
+$('#sheetTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)sheet(b.dataset.v)});
+$('#sheetMin').addEventListener('click',()=>app.toggleAttribute('data-min'));
+new ResizeObserver(()=>app.style.setProperty('--sheet-h',Math.round($('.sheet').getBoundingClientRect().height)+'px')).observe($('.sheet'));
 
 /* ---------- geometry ---------- */
 function hav(a,b){const dA=rad(b[0]-a[0]),dO=rad(b[1]-a[1]);const x=Math.sin(dA/2)**2+Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(dO/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
@@ -448,7 +485,7 @@ async function generate(more){
     for(let i=0;i<list.length;i++){say(`Checking ${more?'new ':''}route ${i+1} of ${list.length}…`);try{const c=await realise(list[i]);if(cands.some(o=>same(c,o))){dups++;continue}cands.push(c);added++;if(sel<0)sel=0;resort();drawCands();drawMap(!more&&cands.length===1)}catch(e){fails++}}
     if(!cands.length)throw new Error('No routes came back. The routing server may be busy, or avoid zones may be blocking every way out. Try again in a minute.');
     if(!more){cands.sort((a,b)=>score(a)-score(b));sel=0;drawMap(true)}else{resort();drawMap()}
-    drawCands();drawElev();
+    drawCands();drawElev();if(cands.length)sheet('routes');
     const extra=[fails&&`${fails} failed`,dups&&`${dups} duplicate${dups>1?'s':''} skipped`].filter(Boolean).join(', ');
     if(list.length||!more)say(more?(added?`Added ${added} new route${added>1?'s':''}${extra?` (${extra})`:''}. Tap More routes again for other directions.`:`No new routes this time${extra?` (${extra})`:''}. Try More routes again.`):`${cands.length} route${cands.length>1?'s':''} found${extra?` (${extra})`:''}. Best match is listed first.${parkNote}`+(Math.abs(cands[0].L-target())/target()>0.1?' Distances are a bit off here; the street grid limits how closely a route can match.':''));
   }catch(e){say(e.message||String(e),true)}
@@ -483,9 +520,9 @@ $('#distR').addEventListener('input',e=>{st.dist=+e.target.value;$('#dist').valu
 $('#go').addEventListener('click',()=>generate(false));
 $('#more').addEventListener('click',()=>generate(true));
 function setPoint(which,ll,name){if(which==='wp'){st.wps.push(ll);st.wpn.push(name||`Dropped pin ${ll[0].toFixed(4)}, ${ll[1].toFixed(4)}`);save();drawWps();return}st[which]=ll;st[which+'Name']=name||`Dropped pin ${ll[0].toFixed(4)}, ${ll[1].toFixed(4)}`;save();drawPins();if(which==='start'&&st.mode==='p2p'&&!st.end){st.click='end';updClick()}}
-function wireSearch(form,input,list,which){$(form).addEventListener('submit',async e=>{e.preventDefault();const q=$(input).value.trim();if(!q)return;$(list).innerHTML='<li><button type="button" disabled>Searching…</button></li>';try{const r=await geocode(q);$(list).innerHTML=r.length?r.map((x,i)=>`<li><button type="button" data-i="${i}">${esc(x.display_name)}</button></li>`).join(''):'<li><button type="button" disabled>No matches</button></li>';$(list).onclick=ev=>{const b=ev.target.closest('button[data-i]');if(!b)return;const x=r[+b.dataset.i];setPoint(which,[+x.lat,+x.lon],x.display_name.split(',').slice(0,2).join(','));$(list).innerHTML='';map.setView([+x.lat,+x.lon],15)}}catch(err){$(list).innerHTML='<li><button type="button" disabled>Search failed. Check your connection.</button></li>'}})}
+function wireSearch(form,input,list,which){$(form).addEventListener('submit',async e=>{e.preventDefault();const q=$(input).value.trim();if(!q)return;$(list).innerHTML='<li><button type="button" disabled>Searching…</button></li>';try{const r=await geocode(q);$(list).innerHTML=r.length?r.map((x,i)=>`<li><button type="button" data-i="${i}">${esc(x.display_name)}</button></li>`).join(''):'<li><button type="button" disabled>No matches</button></li>';$(list).onclick=ev=>{const b=ev.target.closest('button[data-i]');if(!b)return;const x=r[+b.dataset.i];setPoint(which,[+x.lat,+x.lon],x.display_name.split(',').slice(0,2).join(','));$(list).innerHTML='';focusOn([+x.lat,+x.lon])}}catch(err){$(list).innerHTML='<li><button type="button" disabled>Search failed. Check your connection.</button></li>'}})}
 wireSearch('#fStart','#qStart','#rStart','start');wireSearch('#fEnd','#qEnd','#rEnd','end');wireSearch('#fWp','#qWp','#rWp','wp');
-$('#locBtn').addEventListener('click',()=>{if(!navigator.geolocation)return say('Location is not available in this browser.',true);say('Getting your location…');navigator.geolocation.getCurrentPosition(p=>{setPoint('start',[p.coords.latitude,p.coords.longitude],'My location');map.setView(st.start,15);say('')},()=>say('Could not get your location. Search or click the map instead.',true),{timeout:10000})});
+$('#locBtn').addEventListener('click',()=>{if(!navigator.geolocation)return say('Location is not available in this browser.',true);say('Getting your location…');navigator.geolocation.getCurrentPosition(p=>{setPoint('start',[p.coords.latitude,p.coords.longitude],'My location');focusOn(st.start);say('')},()=>say('Could not get your location. Search or click the map instead.',true),{timeout:10000})});
 
 
 $('#errcopy').addEventListener('click',async()=>{const t=$('#errtxt').textContent;try{await navigator.clipboard.writeText(t);$('#errcopy').textContent='Copied'}catch(e){const r=document.createRange();r.selectNodeContents($('#errtxt'));const sl=getSelection();sl.removeAllRanges();sl.addRange(r);$('#errcopy').textContent='Selected, press Ctrl+C'}setTimeout(()=>$('#errcopy').textContent='Copy details',2500)});
@@ -503,7 +540,9 @@ let baseName='Dark';try{baseName=localStorage.getItem('runRoutePlannerBase')||ba
 (bases[baseName]||bases.Dark).addTo(map);
 L.control.zoom({position:'topright'}).addTo(map);
 L.control.layers(bases,null,{position:'topright'}).addTo(map);
-function fitOpts(){const m=map.getContainer().getBoundingClientRect(),s=$('.settings').getBoundingClientRect(),e=$('.elev').getBoundingClientRect();const tb=$('#tools').getBoundingClientRect();let l=30,t=tb.height?tb.bottom-m.top+16:30,r=30,b=30;if(s.width<m.width-200)l=s.right-m.left+20;else b=m.bottom-s.top+20;if(e.height)b=Math.max(b,m.bottom-e.top+20);if(m.width-l-r<140)l=30;if(m.height-t-b<140)b=30;return{paddingTopLeft:[l,t],paddingBottomRight:[r,b]}}
+function fitOpts(){const m=map.getContainer().getBoundingClientRect(),B=q=>$(q).getBoundingClientRect(),sh=B('.sheet'),top=B('.map-top');let l=30,t=top.height?top.bottom-m.top+16:30,r=30,b=30;if(sh.height)b=m.bottom-sh.top+50;else{const e=B('.elev');l=B('.settings').right-m.left+20;if(e.height)b=m.bottom-e.top+20}if(m.width-l-r<140)l=30;if(m.height-t-b<140)t=30;if(m.height-t-b<140)b=30;return{paddingTopLeft:[l,t],paddingBottomRight:[r,b]}}
+/* centre a found place in the part of the map that is not under the panel or sheet */
+function focusOn(ll){map.setView(ll,15,{animate:false});const o=fitOpts();map.panBy([(o.paddingBottomRight[0]-o.paddingTopLeft[0])/2,(o.paddingBottomRight[1]-o.paddingTopLeft[1])/2],{animate:false})}
 map.on('baselayerchange',e=>{try{localStorage.setItem('runRoutePlannerBase',e.name)}catch(err){}});
 const zoneLayer=L.layerGroup().addTo(map),routeLayer=L.layerGroup().addTo(map),pinLayer=L.layerGroup().addTo(map);
 map.on('click',e=>{const ll=[e.latlng.lat,e.latlng.lng];
@@ -554,20 +593,20 @@ async function addDrawPoint(ll,straight){if(draw.busy||draw.closed)return;let cl
 $('#drawBtn').addEventListener('click',()=>{if(!st.start)return say('Set a start point first, then press Draw my own.',true);
   if(st.click==='avoid'){st.click='start';updClick();setAvoidMode()}
   editing=false;$('#editBtn').setAttribute('aria-pressed','false');$('#editHint').hidden=true;
-  draw={w:[st.start],segs:[[st.start]],sl:[],closed:false,busy:false};$('#drawBox').hidden=false;say('Drawing: click the map to add points.');drawMap();drawUpdate();setBtns();$('#drawBox').scrollIntoView({block:'nearest',behavior:'smooth'})});
+  draw={w:[st.start],segs:[[st.start]],sl:[],closed:false,busy:false};$('#drawBox').hidden=false;say('Drawing: click the map to add points.');drawMap();drawUpdate();setBtns();app.toggleAttribute('data-min',true)});
 $('#dUndo').addEventListener('click',()=>{if(!draw||draw.w.length<2)return;draw.w.pop();draw.segs.pop();draw.sl.pop();draw.closed=false;drawUpdate()});
 $('#dClose').addEventListener('click',()=>{if(draw)addDrawPoint(st.start,straightMode).then(()=>{if(draw&&hav(draw.w.at(-1),st.start)<60)draw.closed=true;drawUpdate()})});
-$('#dCancel').addEventListener('click',()=>{draw=null;$('#drawBox').hidden=true;drawUpdate();drawMap();say('');setBtns()});
+$('#dCancel').addEventListener('click',()=>{draw=null;$('#drawBox').hidden=true;drawUpdate();drawMap();say('');setBtns();app.removeAttribute('data-min')});
 $('#dFinish').addEventListener('click',async()=>{if(!draw||draw.w.length<2)return;const d=draw;d.busy=true;drawUpdate();say('Measuring elevation…');
   try{const pts=[].concat(...d.segs.map((g,i)=>i?g.slice(1):g)),e=await elevation(pts);const c=Object.assign({own:true,label:d.closed?'My loop':'My route',w:d.w.slice(),sl:d.sl.slice(),legs:d.segs.slice(1).map(g=>g.slice()),oab:false,pts,L:cum(pts).at(-1),pf:parkFrac(e.p)},e,stats(e.d,e.h));
-    cands.unshift(c);sel=0;draw=null;$('#drawBox').hidden=true;drawUpdate();drawCands();drawMap(true);drawElev();say(`Your route: ${fmtD(c.L)}. Use Edit shape to fine-tune it, or Save to keep it.`)}
+    cands.unshift(c);sel=0;draw=null;$('#drawBox').hidden=true;drawUpdate();drawCands();drawMap(true);drawElev();say(`Your route: ${fmtD(c.L)}. Use Edit shape to fine-tune it, or Save to keep it.`);sheet('routes')}
   catch(e){d.busy=false;drawUpdate();say('Couldn’t finish: '+e.message,true)}setBtns()});
 
 document.querySelectorAll('.slT').forEach(b=>b.addEventListener('click',()=>setStraight(!straightMode)));
 function altLabel(){$('#altBtn').textContent=st.showAlts===false?'Show others':'Hide others'}
 $('#altBtn').addEventListener('click',()=>{st.showAlts=st.showAlts===false;save();altLabel();drawMap()});altLabel();
 /* ---------- edit shape ---------- */
-$('#editBtn').addEventListener('click',()=>{editing=!editing;$('#editBtn').setAttribute('aria-pressed',String(editing));$('#editHint').hidden=!editing;drawMap()});
+$('#editBtn').addEventListener('click',()=>{editing=!editing;$('#editBtn').setAttribute('aria-pressed',String(editing));$('#editHint').hidden=!editing;app.toggleAttribute('data-min',editing);drawMap()});
 /* per-leg routing: each leg j (w[j]→w[j+1]) is kept separately so edits only re-route what changed */
 async function routeBreaks(locs,plain){const body={locations:locs.map(p=>({lat:+p[0].toFixed(6),lon:+p[1].toFixed(6),type:'break'})),costing:'pedestrian',costing_options:costing(plain),units:'kilometers',directions_type:'none'};if(st.zones.length)body.exclude_polygons=st.zones.map(zonePoly);
   const j=await getJSON(VAL+'/route?json='+encodeURIComponent(JSON.stringify(body)));return j.trip.legs.map(l=>decode(l.shape))}
@@ -603,7 +642,7 @@ $('#saveForm').addEventListener('submit',e=>{e.preventDefault();const c=cands[se
   saved.unshift({name,date:new Date().toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}),L:c.L,gain:c.gain,pf:c.pf??null,oab:!!c.oab,w:c.w||null,sl:c.sl||null,legs:c.legs&&c.legs.every(Boolean)?c.legs.map(g=>encode(g)):null,pts:encode(c.pts),d:c.d.map(v=>Math.round(v)),h:c.h.map(v=>Math.round(v*10)/10)});
   if(persist()){c.savedName=name;$('#saveForm').hidden=true;drawSaved();say(`Saved “${name}”.`)}else saved.shift()});
 $('#savedList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.open!=null){const c=fromSaved(saved[+b.dataset.open]);cands.unshift(c);sel=0;drawCands();drawMap(true);drawElev();setBtns();say(`Opened “${c.label}”.`)}
+  if(b.dataset.open!=null){const c=fromSaved(saved[+b.dataset.open]);cands.unshift(c);sel=0;drawCands();drawMap(true);drawElev();setBtns();say(`Opened “${c.label}”.`);sheet('routes')}
   if(b.dataset.gpx!=null)gpxFor(fromSaved(saved[+b.dataset.gpx]));
   if(b.dataset.del!=null){if(b.dataset.armed){saved.splice(+b.dataset.del,1);persist();drawSaved()}else{b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent='Delete'}},3000)}}});
 
@@ -619,8 +658,8 @@ function drawElev(){const c=cands[sel];const W=svg.clientWidth,H=svg.clientHeigh
   const step=W<520?Math.max(1,Math.ceil(L/M_PER()/3)):Math.max(0.5,Math.ceil(L/M_PER()/8));for(let k=step;k<L/M_PER();k+=step)g+=`<text x="${X(k*M_PER())}" y="${H-5}" text-anchor="middle">${k}</text>`;
   svg.innerHTML=`<defs><linearGradient id="eg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${acc}" stop-opacity=".45"/><stop offset="1" stop-color="${acc}" stop-opacity=".05"/></linearGradient></defs>${g}<polygon points="${X(0)},${Y(lo)} ${line} ${X(L)},${Y(lo)}" fill="url(#eg)"/><polyline points="${line}" fill="none" stroke="${acc}" stroke-width="2"/><line id="hl" y1="${pt}" y2="${H-pb}" stroke="currentColor" opacity="0"/>`;
   info(c,mn,mx);
-  svg.onmousemove=e=>{const r=svg.getBoundingClientRect(),x=e.clientX-r.left,d=Math.min(L,Math.max(0,(x-pl)/(W-pl-pr)*L));let i=0;while(i<c.d.length-1&&c.d[i]<d)i++;const hl=svg.querySelector('#hl');hl.setAttribute('x1',X(c.d[i]));hl.setAttribute('x2',X(c.d[i]));hl.setAttribute('opacity','.5');hoverMk.setLatLng(pointAt(c,c.d[i])).addTo(map);$('#eInfo').textContent=`${fmtD(c.d[i])} in · ${Math.round(ys[i])} ${hU()}`};
-  svg.onmouseleave=()=>{hoverMk.remove();const hl=svg.querySelector('#hl');if(hl)hl.setAttribute('opacity','0');info(c,mn,mx)}}
+  svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),x=e.clientX-r.left,d=Math.min(L,Math.max(0,(x-pl)/(W-pl-pr)*L));let i=0;while(i<c.d.length-1&&c.d[i]<d)i++;const hl=svg.querySelector('#hl');hl.setAttribute('x1',X(c.d[i]));hl.setAttribute('x2',X(c.d[i]));hl.setAttribute('opacity','.5');hoverMk.setLatLng(pointAt(c,c.d[i])).addTo(map);$('#eInfo').textContent=`${fmtD(c.d[i])} in · ${Math.round(ys[i])} ${hU()}`};
+  svg.onpointerleave=()=>{hoverMk.remove();const hl=svg.querySelector('#hl');if(hl)hl.setAttribute('opacity','0');info(c,mn,mx)}}
 const ro=new ResizeObserver(()=>drawElev());ro.observe($('#efig'));
 
 /* ---------- GPX export ---------- */
@@ -633,6 +672,8 @@ function gpxFor(c){const cp=cum(c.pts),tot=cp.at(-1),eL=c.d.at(-1);let j=0;
 
 /* ---------- init ---------- */
 syncDist();onChange('mode');onChange('click');drawPins();drawZones();drawWps();drawSaved();setBtns();
+/* on phones the sheet covers the middle of the map, so start with the pin in the visible part */
+if(st.start&&$('.sheet').getBoundingClientRect().height){const o=fitOpts();map.panBy([0,(o.paddingBottomRight[1]-o.paddingTopLeft[1])/2],{animate:false})}
 }
 </script>
 </body>
