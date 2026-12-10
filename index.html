@@ -84,17 +84,17 @@ button,input,select{font:inherit}
 .dpt span{display:block;width:12px;height:12px;border-radius:50%;background:var(--accent);border:2px solid var(--text)}
 .errbox{background:var(--bg);border:1px solid var(--err);border-radius:var(--radius-md);padding:10px 12px;font-size:var(--fs-small)}
 .errbox pre{white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;margin:6px 0 8px;max-height:120px;overflow:auto}
-.cands{display:flex;flex-direction:column;gap:8px}
-.cand{background:var(--raised);border:2px solid transparent;border-radius:var(--radius-lg);padding:10px 12px;cursor:pointer;color:var(--text)}
-.cand[aria-pressed=true]{border-color:var(--accent)}
-.cand .top{display:flex;align-items:center;gap:8px;font-weight:600}
-.cand .top span:first-child{flex:1}
-.cand .tag{font-size:var(--fs-tiny);font-weight:700;background:var(--accent);color:var(--on-accent);border-radius:var(--radius-pill);padding:1px 8px;white-space:nowrap}
-.cand .x{border:0;background:none;color:var(--text-muted);width:32px;height:32px;border-radius:8px;cursor:pointer;font-size:16px;margin:-6px -6px -6px 0}
-.cand .x:hover{background:var(--line);color:var(--text)}
-.cand .nums{display:flex;gap:14px;font:600 20px/1.1 var(--font-display);margin-top:4px;flex-wrap:wrap}
-.cand .nums small{font:500 12px var(--font-body);color:var(--text-muted);margin-left:2px}
-.cand svg{display:block;width:100%;height:28px;margin-top:4px}
+/* route pills (theme .pill): Route N, a tiny profile, and a hide button; the row scrolls sideways when More routes adds more */
+.cands{display:flex;gap:6px;overflow-x:auto;min-width:0;margin-left:auto;padding:3px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.cand{flex:none;display:inline-flex;align-items:center;gap:6px;padding:0 4px 0 12px;cursor:pointer;user-select:none;white-space:nowrap}
+.cand .pn{display:inline-flex;align-items:center;gap:6px}
+.cand .tag{font-size:11px;font-weight:700;line-height:16px;background:var(--sage);color:var(--bg);border-radius:var(--radius-pill);padding:0 6px}
+.cand svg{display:block;width:34px;height:14px;flex:none}
+.cand .x{flex:none;border:0;background:none;color:var(--text-muted);width:26px;height:26px;border-radius:50%;cursor:pointer;font-size:12px;padding:0}
+.cand .x:hover{background:color-mix(in srgb,var(--bg) 35%,transparent);color:var(--text)}
+.cand[aria-pressed=true] .tag{background:var(--on-accent);color:var(--accent)}
+.cand[aria-pressed=true] svg polyline{stroke:var(--on-accent)}
+.cand[aria-pressed=true] .x,.cand[aria-pressed=true] .x:hover{color:var(--on-accent)}
 .wps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .wps:empty{display:none}
 .wps li{display:flex;align-items:center;gap:8px;background:var(--surface);border-radius:var(--radius-md);padding:4px 4px 4px 8px;font-size:var(--fs-body)}
@@ -180,10 +180,6 @@ button,input,select{font:inherit}
 
   <button class="btn-primary" id="go">Find routes</button>
 
-  <div class="cands" id="cands"></div>
-  <div class="row"><button class="btn" id="more" disabled>More routes</button><button class="btn" id="altBtn" type="button">Hide others</button><button class="btn" id="gpx" disabled>Export GPX</button></div>
-  <div class="row"><button class="btn" id="drawBtn">Draw my own</button><button class="btn" id="editBtn" disabled aria-pressed="false">Edit shape</button><button class="btn" id="saveBtn" disabled>Save</button></div>
-  <form class="field" id="saveForm" hidden><input type="text" class="input" id="saveName" placeholder="Name this route" aria-label="Route name"><button class="btn" type="submit">Save</button><button class="btn" type="button" id="saveCancel">Cancel</button></form>
   <p class="note">Loops, out-and-backs and A→B runs, with hills, footpaths and your no-go areas taken into account.<br><br>For WorkOutDoors: get the .gpx file onto your iPhone (AirDrop, email or iCloud Drive), open it and share it to WorkOutDoors.<br><br>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors; tiles by Esri and OpenTopoMap. Park and path data from OpenStreetMap via Overpass. Routing and elevation by <a href="https://github.com/valhalla/valhalla">Valhalla</a> on the FOSSGIS public server; please don’t hammer it.</p>
   </div>
 </aside>
@@ -192,11 +188,22 @@ button,input,select{font:inherit}
 .main{position:absolute;inset:0}
 #map{position:absolute;inset:0;z-index:0;background:var(--map-ground)}
 #map.avoiding{cursor:crosshair}
-/* elevation: a plain floating strip for now; it becomes the results card in step 4. bottom:30px keeps the map attribution readable */
-.elev{position:absolute;left:400px;right:20px;bottom:30px;height:180px;z-index:500;padding:12px 16px 8px;display:grid;grid-template-rows:auto minmax(0,1fr)}
-.ehead{display:flex;gap:18px;align-items:baseline;flex-wrap:wrap;font-size:var(--fs-small)}
-.ehead strong{font:600 18px var(--font-display)}
-.ehead span{color:var(--text-muted)}
+/* results card, bottom-right: route pills, the selected route's stats, the elevation profile, actions, and the Save form.
+   bottom:30px keeps the map credit line readable underneath */
+.elev{position:absolute;right:20px;bottom:30px;width:min(640px,calc(100% - 440px));z-index:500;padding:16px 20px;display:flex;flex-direction:column;gap:10px}
+.etop{display:flex;align-items:center;gap:12px}
+.elev h2{font:italic 600 22px/1.1 var(--font-display);margin:0;flex:none}
+.ehead{display:flex;flex-direction:column;gap:2px}
+.elabel{font-size:var(--fs-small);color:var(--text-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.elabel:empty{display:none}
+.erow{display:flex;align-items:baseline;justify-content:space-between;gap:6px 16px;flex-wrap:wrap}
+.stats{display:flex;gap:4px 18px;flex-wrap:wrap;font-size:var(--fs-small);color:var(--text-muted)}
+.stats:empty{display:none}
+.stats strong{font:600 19px/1.2 var(--font-display);color:var(--text)}
+.einfo{font-size:var(--fs-tiny);color:var(--text-muted)}
+.elev .fig{height:88px}
+.elev:has(#cands:empty) .fig{display:none}
+.acts{display:flex;flex-wrap:wrap;gap:6px}
 .fig{position:relative;min-height:0}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
 .fig text{font:12px var(--font-body);fill:var(--text-muted)}
 .zpop button{font:700 13px var(--font-body);border:0;border-radius:var(--radius-sm);padding:8px 12px;background:var(--accent);color:var(--on-accent);cursor:pointer}
@@ -260,9 +267,15 @@ button,input,select{font:inherit}
       <div class="row"><button class="btn sm" id="dUndo" type="button">Undo</button><button class="btn sm" id="dClose" type="button">Close loop</button><button class="btn sm" id="dFinish" type="button">Finish</button><button class="btn sm" id="dCancel" type="button">Cancel</button><button class="btn sm slT" type="button" aria-pressed="false">Straight lines: off</button></div>
     </div>
   </div>
-  <section class="elev panel" aria-label="Elevation">
-    <div class="ehead"><strong>Elevation</strong><span id="eInfo">Find routes to see the profile.</span></div>
+  <section class="elev panel" aria-label="Routes and elevation">
+    <div class="etop"><h2>Elevation</h2><div class="cands" id="cands" role="group" aria-label="Route options"></div></div>
+    <div class="ehead">
+      <div class="elabel" id="eLabel"></div>
+      <div class="erow"><div class="stats" id="eStats"></div><span class="einfo" id="eInfo">Find routes to see the profile.</span></div>
+    </div>
     <div class="fig" id="efig"><svg id="esvg"></svg></div>
+    <div class="acts" role="group" aria-label="Route actions"><button class="btn sm" id="more" disabled>More routes</button><button class="btn sm" id="altBtn" type="button">Hide others</button><button class="btn sm" id="drawBtn">Draw my own</button><button class="btn sm" id="editBtn" disabled aria-pressed="false">Edit shape</button><button class="btn sm" id="saveBtn" disabled>Save</button><button class="btn sm" id="gpx" disabled>Export GPX</button></div>
+    <form class="field" id="saveForm" hidden><input type="text" class="input" id="saveName" placeholder="Name this route" aria-label="Route name"><button class="btn" type="submit">Save</button><button class="btn" type="button" id="saveCancel">Cancel</button></form>
   </section>
 </main>
 </div>
@@ -446,7 +459,11 @@ function setBtns(){const dr=!!draw;$('#go').disabled=busy||dr;$('#more').disable
 /* ---------- UI: panel ---------- */
 function say(t,err){const s=$('#status');s.textContent=t;s.className='status'+(err?' err':'')}
 function spark(c){const W=300,H=28,mx=Math.max(...c.sm),mn=Math.min(...c.sm),L=c.d.at(-1)||1,rg=Math.max(mx-mn,45);const pts=c.d.map((d,i)=>`${(d/L*W).toFixed(1)},${(H-2-(c.sm[i]-mn)/rg*(H-4)).toFixed(1)}`).join(' ');return`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="${cv('--route')}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`}
-function drawCands(){$('#cands').innerHTML=cands.map((c,i)=>`<div class="cand" role="button" tabindex="0" data-i="${i}" aria-pressed="${i===sel}"><div class="top"><span>${esc(c.label)}</span>${!c.own&&i===cands.findIndex(x=>!x.own)?'<span class="tag">Best match</span>':''}<button class="x" data-x="${i}" aria-label="Hide this route" title="Hide this route">✕</button></div><div class="nums"><span>${(c.L/M_PER()).toFixed(2)}<small>${st.unit}</small></span><span>${fmtH(c.gain)}<small>${hU()} climb</small></span><span>${c.maxG.toFixed(1)}<small>% max grade</small></span>${c.pf!=null?`<span>${Math.round(c.pf*100)}<small>% paths &amp; parks</small></span>`:''}</div>${spark(c)}</div>`).join('');setBtns()}
+function drawCands(){const bi=cands.findIndex(x=>!x.own);$('#cands').innerHTML=cands.map((c,i)=>{const nums=`${(c.L/M_PER()).toFixed(2)} ${st.unit}, ${fmtH(c.gain)} ${hU()} climb, ${c.maxG.toFixed(1)}% max grade${c.pf!=null?`, ${Math.round(c.pf*100)}% paths & parks`:''}`;return`<div class="cand pill" role="button" tabindex="0" data-i="${i}" aria-pressed="${i===sel}" title="${esc(c.label+': '+nums)}"><span class="pn">${i===bi?'<span class="tag">Best<span class="sr"> match</span></span>':''}Route ${i+1}</span>${spark(c)}<button class="x" data-x="${i}" aria-label="Hide this route" title="Hide this route">✕</button></div>`}).join('');
+  const c=cands[sel],p=$('#cands [aria-pressed=true]');if(p)p.scrollIntoView({block:'nearest',inline:'nearest'});
+  $('#eLabel').textContent=c?c.label:cands.length?'No route selected. Pick a route to see its numbers.':'';
+  $('#eStats').innerHTML=c?`<span><strong>${(c.L/M_PER()).toFixed(2)}</strong> ${st.unit}</span><span><strong>+${fmtH(c.gain)}</strong> ${hU()} climb</span><span><strong>${c.maxG.toFixed(1)}%</strong> max grade</span>${c.pf!=null?`<span><strong>${Math.round(c.pf*100)}%</strong> paths &amp; parks</span>`:''}`:'';
+  setBtns()}
 function pick(i){sel=(i===sel)?-1:i;if(sel<0&&editing){editing=false;$('#editBtn').setAttribute('aria-pressed','false');$('#editHint').hidden=true}drawCands();drawMap();drawElev()}
 $('#cands').addEventListener('click',e=>{const x=e.target.closest('[data-x]');if(x){const i=+x.dataset.x,cur=cands[sel];cands.splice(i,1);sel=cur&&cands.includes(cur)?cands.indexOf(cur):(cands.length?0:-1);drawCands();drawMap();drawElev();if(!cands.length)say('All routes hidden. Tap More routes or Find routes for others.');return}const b=e.target.closest('.cand');if(b)pick(+b.dataset.i)});
 $('#cands').addEventListener('keydown',e=>{const b=e.target.closest('.cand');if(b&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pick(+b.dataset.i)}});
@@ -486,7 +503,7 @@ let baseName='Dark';try{baseName=localStorage.getItem('runRoutePlannerBase')||ba
 (bases[baseName]||bases.Dark).addTo(map);
 L.control.zoom({position:'topright'}).addTo(map);
 L.control.layers(bases,null,{position:'topright'}).addTo(map);
-function fitOpts(){const m=map.getContainer().getBoundingClientRect(),s=$('.settings').getBoundingClientRect(),e=$('.elev').getBoundingClientRect();let l=30,t=30,r=30,b=30;if(s.width<m.width-200)l=s.right-m.left+20;else b=m.bottom-s.top+20;if(e.height)b=Math.max(b,m.bottom-e.top+20);if(m.width-l-r<140)l=30;if(m.height-t-b<140)b=30;return{paddingTopLeft:[l,t],paddingBottomRight:[r,b]}}
+function fitOpts(){const m=map.getContainer().getBoundingClientRect(),s=$('.settings').getBoundingClientRect(),e=$('.elev').getBoundingClientRect();const tb=$('#tools').getBoundingClientRect();let l=30,t=tb.height?tb.bottom-m.top+16:30,r=30,b=30;if(s.width<m.width-200)l=s.right-m.left+20;else b=m.bottom-s.top+20;if(e.height)b=Math.max(b,m.bottom-e.top+20);if(m.width-l-r<140)l=30;if(m.height-t-b<140)b=30;return{paddingTopLeft:[l,t],paddingBottomRight:[r,b]}}
 map.on('baselayerchange',e=>{try{localStorage.setItem('runRoutePlannerBase',e.name)}catch(err){}});
 const zoneLayer=L.layerGroup().addTo(map),routeLayer=L.layerGroup().addTo(map),pinLayer=L.layerGroup().addTo(map);
 map.on('click',e=>{const ll=[e.latlng.lat,e.latlng.lng];
@@ -592,7 +609,7 @@ $('#savedList').addEventListener('click',e=>{const b=e.target.closest('button');
 
 /* ---------- elevation chart ---------- */
 const svg=$('#esvg');
-function info(c,mn,mx){$('#eInfo').textContent=`${fmtD(c.L)} · ${fmtH(c.gain)} ${hU()} up · ${fmtH(c.loss)} ${hU()} down · max grade ${c.maxG.toFixed(1)}% · ${Math.round(mn)}–${Math.round(mx)} ${hU()}`}
+function info(c,mn,mx){$('#eInfo').textContent=`${fmtH(c.loss)} ${hU()} down · ${Math.round(mn)}–${Math.round(mx)} ${hU()} elevation`}
 function pointAt(c,d){if(!c.cumPts)c.cumPts=cum(c.pts);const cp=c.cumPts,t=d/c.d.at(-1)*cp.at(-1);let j=0;while(j<cp.length-2&&cp[j+1]<t)j++;const s=(cp[j+1]-cp[j])||1,u=Math.min(1,Math.max(0,(t-cp[j])/s));return[c.pts[j][0]+(c.pts[j+1][0]-c.pts[j][0])*u,c.pts[j][1]+(c.pts[j+1][1]-c.pts[j][1])*u]}
 function drawElev(){const c=cands[sel];const W=svg.clientWidth,H=svg.clientHeight;if(!c||!W){svg.innerHTML='';$('#eInfo').textContent=c?'':'Find routes to see the profile.';return}
   const acc=cv('--route'),f=st.unit==='mi'?3.28084:1,ys=c.sm.map(v=>v*f),mn=Math.min(...ys),mx=Math.max(...ys),rg=Math.max(mx-mn,st.unit==='mi'?200:60)*1.2,mid=(mx+mn)/2,lo=mid-rg/2,hi=mid+rg/2,L=c.d.at(-1);
