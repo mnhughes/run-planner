@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en" data-look="blush">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Running route planner</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, premium outdoor utility — quiet neutrals, one accent doing the talking
+   IDEA: a well-made field notebook for planning runs, with the route as the only bright mark
+   PICTURE: the live map with candidate routes plus the elevation profile beneath
+   COLOUR and TYPE: Clay wash — clay-tinted ground, deeper clay surfaces, brick accent; Fraunces headings and buttons, DM Sans body
+   LAYOUT: control column left, map right, profile strip under the map; stacks on phones */
+:root{--fh:Fraunces;--fb:"DM Sans";--hw:600;
+  --forest:#f5f1ea;--forest2:#e9e2d7;--line:#d9cfc1;--ink:#2a2723;--mute:#6f665c;--orange:#7a5a40;--oink:#fff;--alt:#a89c8d;--err:#9c3526;--shade:rgba(60,40,20,.10);
+  --route:var(--orange);--fbtn:Fraunces;
+  --bg:var(--forest);--card:var(--forest);--cink:var(--ink);color-scheme:light}
+:root[data-look=blush]{--forest:#ecc9b5;--forest2:#e2b8a1;--line:#d0a08a;--ink:#2b1812;--mute:#5a392d;--orange:#7a3622;--oink:#fff;--alt:#b07d68;--err:#7c1d10;--shade:rgba(100,40,20,.14)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--cink);font:15px/1.5 var(--fb),system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit}
+.seg button,.btn,@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{display:grid;grid-template-columns:360px minmax(0,1fr);height:100vh}
+.panel{background:var(--forest);color:var(--ink);overflow-y:auto;padding:22px 20px 28px;display:flex;flex-direction:column;gap:16px;border-right:1px solid var(--line)}
+h1{font:var(--hw) 34px/1.05 var(--fh),serif;margin:0;letter-spacing:-.01em}
+.sub{color:var(--mute);margin:4px 0 0;font-size:14px}
+.lbl{font-weight:600;font-size:13px;line-height:1;color:var(--mute);margin:0 0 7px;display:block}
+.seg{display:flex;background:var(--forest2);border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:none;color:var(--ink);min-height:40px;border-radius:8px;cursor:pointer;font-weight:600;font-size:14px;padding:0 6px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--forest);box-shadow:0 1px 3px var(--shade)}
+.seg button[hidden]{display:none}
+.seg button:focus-visible,.btn:focus-visible,input:focus-visible,.cand:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+.field{display:flex;gap:6px}
+.field input[type=text]{flex:1;min-height:44px;border-radius:9px;border:1px solid var(--line);background:var(--forest2);color:var(--ink);padding:0 12px;font-size:16px}
+.field input::placeholder{color:var(--mute)}
+.btn{min-height:44px;border-radius:9px;border:1px solid var(--line);background:var(--forest2);color:var(--ink);padding:0 12px;cursor:pointer;font-weight:600}
+.btn.sm{min-height:34px;font-size:13px;padding:0 10px}
+.btn.go{background:var(--orange);border-color:var(--orange);color:var(--oink);font-size:17px;width:100%}
+.btn:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px}.row .btn{flex:1}
+.pt{font-size:13px;color:var(--mute);margin-top:6px;display:flex;gap:6px;align-items:center}
+.pt b{color:var(--ink);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.results{list-style:none;margin:6px 0 0;padding:0;background:var(--forest2);border-radius:9px;overflow:hidden}
+.results:empty{display:none}
+.results li button{width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);padding:9px 12px;cursor:pointer;font-size:14px}
+.results li button:hover{background:var(--line)}
+.dist{display:flex;align-items:baseline;gap:8px}
+.dist input[type=number]{width:96px;min-height:44px;border-radius:9px;border:1px solid var(--line);background:var(--forest2);color:var(--ink);font:var(--hw) 28px/1 var(--fh);padding:0 10px}
+.dist .seg{margin-left:auto}
+input[type=range]{width:100%;accent-color:var(--orange);margin-top:10px}
+.hint{font-size:13px;color:var(--mute);margin:0}
+.status{font-size:14px;color:var(--ink);min-height:20px;margin:0}
+.status.err{color:var(--err)}
+.drawbox{background:var(--forest2);border:2px solid var(--orange);border-radius:14px;padding:12px}
+.dnum{font:var(--hw) 30px/1 var(--fh)}.dnum span{font:500 14px var(--fb);color:var(--mute)}
+.dbar{height:8px;border-radius:99px;background:var(--line);margin:10px 0;overflow:hidden}.dbar i{display:block;height:100%;width:0;background:var(--orange);border-radius:99px}
+.drawbox .row{flex-wrap:wrap}
+#editBtn[aria-pressed=true],.slT[aria-pressed=true]{background:var(--ink);color:var(--forest)}
+.saved{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.saved:empty{display:none}
+.saved li{background:var(--forest2);border-radius:12px;padding:8px 10px}
+.saved .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.saved .meta{font-size:12.5px;color:var(--mute)}
+.saved .acts{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.hdl span{display:block;width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid #2b1812;box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:grab}
+.dpt span{display:block;width:12px;height:12px;border-radius:50%;background:#2b1812;border:2px solid #fff}
+.errbox{background:var(--forest2);border:1px solid var(--err);border-radius:12px;padding:10px 12px;font-size:13px}
+.errbox pre{white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;margin:6px 0 8px;max-height:220px;overflow:auto}
+.cands{display:flex;flex-direction:column;gap:8px}
+.cand{background:var(--forest2);border:2px solid transparent;border-radius:14px;box-shadow:0 1px 2px var(--shade);padding:10px 12px;cursor:pointer;color:var(--ink)}
+.cand[aria-pressed=true]{border-color:var(--orange)}
+.cand .top{display:flex;align-items:center;gap:8px;font-weight:600}
+.cand .top span:first-child{flex:1}
+.cand .tag{font-size:12px;background:var(--orange);color:var(--oink);border-radius:99px;padding:1px 8px;white-space:nowrap}
+.cand .x{border:0;background:none;color:var(--mute);width:32px;height:32px;border-radius:8px;cursor:pointer;font-size:16px;margin:-6px -6px -6px 0}
+.cand .x:hover{background:var(--line);color:var(--ink)}
+.cand .nums{display:flex;gap:14px;font:var(--hw) 20px/1.1 var(--fh);margin-top:4px;flex-wrap:wrap}
+.cand .nums small{font:500 12px var(--fb);color:var(--mute);margin-left:2px}
+.cand svg{display:block;width:100%;height:28px;margin-top:4px}
+.wps{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.wps:empty{display:none}
+.wps li{display:flex;align-items:center;gap:8px;background:var(--forest2);border-radius:9px;padding:4px 4px 4px 8px;font-size:14px}
+.wps li b{width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--forest);font-size:12px;display:grid;place-items:center;flex:none}
+.wps li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wps li button{border:0;background:none;color:var(--mute);width:32px;height:32px;border-radius:8px;cursor:pointer}
+.wps li button:hover{background:var(--line);color:var(--ink)}
+.wpi span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#22262b;color:#fff;border:2px solid #fff;font:700 13px var(--fb);box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.note{font-size:12.5px;color:var(--mute);line-height:1.5}
+.note a{color:var(--ink)}
+</style>
+<div class="app">
+<aside class="panel">
+  <div>
+    <h1>Running route planner</h1>
+    <p class="sub">Loops, out-and-backs and A→B runs, with hills, footpaths and your no-go areas taken into account.</p>
+  </div>
+
+  <div>
+    <span class="lbl">Route type</span>
+    <div class="seg" id="mode"><button data-v="loop">Loop</button><button data-v="oab">Out &amp; back</button><button data-v="p2p">A → B</button></div>
+  </div>
+
+  <div>
+    <span class="lbl">Start</span>
+    <form class="field" id="fStart"><input type="text" id="qStart" placeholder="Address, park or place"><button class="btn" type="submit">Find</button><button class="btn" type="button" id="locBtn" title="Use my location" aria-label="Use my location">◎</button></form>
+    <ul class="results" id="rStart"></ul>
+    <div class="pt"><span class="dot" style="background:#1fbf6a"></span><b id="lStart">Not set. Search, or click the map.</b></div>
+  </div>
+
+  <div id="endBox">
+    <span class="lbl">Finish</span>
+    <form class="field" id="fEnd"><input type="text" id="qEnd" placeholder="Address, park or place"><button class="btn" type="submit">Find</button></form>
+    <ul class="results" id="rEnd"></ul>
+    <div class="pt"><span class="dot" style="background:#ff4d6d"></span><b id="lEnd">Not set</b></div>
+  </div>
+
+  <div>
+    <span class="lbl">Clicking the map sets</span>
+    <div class="seg" id="click"><button data-v="start">Start</button><button data-v="end" id="clickEnd">Finish</button><button data-v="wp">Stop</button><button data-v="avoid">Avoid zone</button></div>
+  </div>
+
+  <div>
+    <span class="lbl">Stops to run through</span>
+    <p class="hint">Pick “Stop” above and click the map, or search below. Routes pass through stops in order. Drag a numbered stop on the map to move it.</p>
+    <form class="field" id="fWp" style="margin-top:8px"><input type="text" id="qWp" placeholder="Add a stop by name"><button class="btn" type="submit">Find</button></form>
+    <ul class="results" id="rWp"></ul>
+    <ol class="wps" id="wList"></ol>
+  </div>
+
+  <div>
+    <span class="lbl">Areas to avoid</span>
+    <p class="hint">Pick “Avoid zone” above, then drag a box on the map. Routes won’t enter it. Click a box to remove it. While you’re drawing, the map won’t pan; switch back to Start to move around.</p>
+    <div class="pt" style="justify-content:space-between"><b id="zCount">No zones yet</b><button class="btn sm" id="zClear">Clear all</button></div>
+  </div>
+
+  <div>
+    <span class="lbl">Distance</span>
+    <div class="dist"><input type="number" id="dist" min="0.5" max="60" step="0.1" aria-label="Distance"><div class="seg" id="unit"><button data-v="mi">mi</button><button data-v="km">km</button></div></div>
+    <input type="range" id="distR" min="1" max="26.2" step="0.1" aria-label="Distance slider">
+  </div>
+
+  <div>
+    <span class="lbl">Terrain</span>
+    <div class="seg" id="terrain"><button data-v="any">Any</button><button data-v="climb">Least climbing</button><button data-v="grade">Gentlest grades</button></div>
+  </div>
+
+  <div>
+    <span class="lbl">Paths and parks</span>
+    <div class="seg" id="surface"><button data-v="any">No preference</button><button data-v="prefer">Prefer</button><button data-v="strong">Strongly prefer</button></div>
+    <p class="hint" style="margin-top:7px">Favours footpaths, trails and park paths over roads and sidewalks.</p>
+  </div>
+
+  <button class="btn go" id="go">Find routes</button>
+  <p class="status" id="status"></p>
+  <div class="errbox" id="errbox" hidden><strong>Park data problem</strong><pre id="errtxt"></pre><button class="btn sm" id="errcopy" type="button">Copy details</button></div>
+  <div class="cands" id="cands"></div>
+  <div class="row"><button class="btn" id="more" disabled>More routes</button><button class="btn" id="altBtn" type="button">Hide others</button><button class="btn" id="gpx" disabled>Export GPX</button></div>
+  <div class="row"><button class="btn" id="drawBtn">Draw my own</button><button class="btn" id="editBtn" disabled aria-pressed="false">Edit shape</button><button class="btn" id="saveBtn" disabled>Save</button></div>
+  <form class="field" id="saveForm" hidden><input type="text" id="saveName" placeholder="Name this route" aria-label="Route name"><button class="btn" type="submit">Save</button><button class="btn" type="button" id="saveCancel">Cancel</button></form>
+  <div id="editHint" hidden><p class="hint">Drag the dots on the route to reshape it. Click the route line to add a dot; click a dot to remove it. With straight lines on (or holding Shift while you drag), the legs next to that dot become straight lines, for paths the map data is missing.</p><button class="btn sm slT" type="button" aria-pressed="false" style="margin-top:8px">Straight lines: off</button></div>
+
+  <div class="drawbox" id="drawBox" hidden>
+    <div class="dnum"><b id="dDone">0.00</b> <span>of <span id="dTarget"></span></span></div>
+    <div class="dbar"><i id="dBar"></i></div>
+    <p class="hint" style="margin:0 0 6px">Suggested routes are hidden while you draw.</p><p class="hint" id="dHint">Click the map to add points. Each click follows real paths from your last point. Hold Shift (or turn on straight lines) to draw a straight segment where a path is missing. To retrace a path, click along it; click the green start dot to finish the loop exactly there.</p>
+    <button class="btn sm slT" type="button" aria-pressed="false" style="margin-bottom:8px">Straight lines: off</button>
+    <div class="row"><button class="btn sm" id="dUndo" type="button">Undo</button><button class="btn sm" id="dClose" type="button">Close loop</button><button class="btn sm" id="dFinish" type="button">Finish</button><button class="btn sm" id="dCancel" type="button">Cancel</button></div>
+  </div>
+
+  <div id="savedBox">
+    <span class="lbl">Saved routes</span>
+    <ul class="saved" id="savedList"></ul>
+    <p class="hint" id="savedEmpty">Nothing saved yet. Pick a route and press Save.</p>
+  </div>
+
+
+  <p class="note">For WorkOutDoors: get the .gpx file onto your iPhone (AirDrop, email or iCloud Drive), open it and share it to WorkOutDoors.<br><br>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors; tiles by Esri and OpenTopoMap. Park and path data from OpenStreetMap via Overpass. Routing and elevation by <a href="https://github.com/valhalla/valhalla">Valhalla</a> on the FOSSGIS public server; please don’t hammer it.</p>
+</aside>
+
+<style>
+.main{display:grid;grid-template-rows:minmax(0,1fr) 190px;min-height:0}
+#map{min-height:0;background:#dfe6e1}
+#map.avoiding{cursor:crosshair}
+.elev{background:var(--card);border-top:1px solid var(--line);padding:10px 16px 6px;display:grid;grid-template-rows:auto minmax(0,1fr)}
+.ehead{display:flex;gap:18px;align-items:baseline;flex-wrap:wrap;font-size:13px}
+.ehead strong{font:var(--hw) 18px var(--fh)}
+.ehead span{color:color-mix(in srgb,var(--cink) 65%,transparent)}
+.fig{position:relative;min-height:0}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig text{font:12px var(--fb);fill:color-mix(in srgb,var(--cink) 60%,transparent)}
+.zpop button{font:600 13px var(--fb);border:0;border-radius:6px;padding:6px 10px;background:#b3261e;color:#fff;cursor:pointer}
+@media(max-width:820px){
+  .app{grid-template-columns:minmax(0,1fr);height:auto}
+  .main{grid-template-rows:60vh 180px;order:-1}
+  .panel{overflow:visible}
+}
+</style>
+<main class="main">
+  <div id="map"></div>
+  <section class="elev">
+    <div class="ehead"><strong>Elevation</strong><span id="eInfo">Find routes to see the profile.</span></div>
+    <div class="fig" id="efig"><svg id="esvg"></svg></div>
+  </section>
+</main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const R=6371000,rad=d=>d*Math.PI/180,deg=r=>r*180/Math.PI;
+const VAL='https://valhalla1.openstreetmap.de';
+const st={mode:'loop',start:null,end:null,startName:'',endName:'',dist:5,unit:'mi',terrain:'any',surface:'prefer',click:'start',zones:[],zr:'500',look:'blush',bfont:'fraunces',wps:[]};
+try{Object.assign(st,JSON.parse(localStorage.getItem('runRoutePlanner')||'{}'))}catch(e){}
+if(!Array.isArray(st.zones))st.zones=[];
+if(!Array.isArray(st.wps))st.wps=[];
+if(!Array.isArray(st.wpn)||st.wpn.length!==st.wps.length)st.wpn=st.wps.map((_,i)=>'Stop '+(i+1));
+const save=()=>{try{localStorage.setItem('runRoutePlanner',JSON.stringify(st))}catch(e){}};
+let cands=[],sel=-1,busy=false,batch=0,directLen=null,hoverMk=null;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+/* ---------- geometry ---------- */
+function hav(a,b){const dA=rad(b[0]-a[0]),dO=rad(b[1]-a[1]);const x=Math.sin(dA/2)**2+Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(dO/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+function dest(p,brg,d){const la=rad(p[0]),lo=rad(p[1]),b=rad(brg),r=d/R;const la2=Math.asin(Math.sin(la)*Math.cos(r)+Math.cos(la)*Math.sin(r)*Math.cos(b));const lo2=lo+Math.atan2(Math.sin(b)*Math.sin(r)*Math.cos(la),Math.cos(r)-Math.sin(la)*Math.sin(la2));return[deg(la2),deg(lo2)]}
+function bearing(a,b){const l1=rad(a[0]),l2=rad(b[0]),dl=rad(b[1]-a[1]);return(deg(Math.atan2(Math.sin(dl)*Math.cos(l2),Math.cos(l1)*Math.sin(l2)-Math.sin(l1)*Math.cos(l2)*Math.cos(dl)))+360)%360}
+const compass=b=>['north','northeast','east','southeast','south','southwest','west','northwest'][Math.round((((b%360)+360)%360)/45)%8];
+function cum(p){const c=[0];for(let i=1;i<p.length;i++)c.push(c[i-1]+hav(p[i-1],p[i]));return c}
+function resample(p,c,n){const L=c[c.length-1],o=[];let j=0;for(let k=0;k<n;k++){const t=L*k/(n-1);while(j<c.length-2&&c[j+1]<t)j++;const s=(c[j+1]-c[j])||1,u=Math.min(1,Math.max(0,(t-c[j])/s));o.push([p[j][0]+(p[j+1][0]-p[j][0])*u,p[j][1]+(p[j+1][1]-p[j][1])*u])}return o}
+function decode(str,prec=6){let i=0,la=0,lo=0;const f=10**prec,o=[];while(i<str.length){for(let k=0;k<2;k++){let s=0,r=0,b;do{b=str.charCodeAt(i++)-63;r|=(b&31)<<s;s+=5}while(b>=32);const d=(r&1)?~(r>>1):(r>>1);if(k===0)la+=d;else lo+=d}o.push([la/f,lo/f])}return o}
+function encode(pts,prec=6){const f=10**prec;let pa=0,po=0,s='';const e=v=>{v=v<0?~(v<<1):(v<<1);let o='';while(v>=32){o+=String.fromCharCode((32|(v&31))+63);v>>=5}return o+String.fromCharCode(v+63)};for(const p of pts){const a=Math.round(p[0]*f),b=Math.round(p[1]*f);s+=e(a-pa)+e(b-po);pa=a;po=b}return s}
+const zCenter=z=>z.b?[(z.b[0][0]+z.b[1][0])/2,(z.b[0][1]+z.b[1][1])/2]:z.c;
+const zRad=z=>z.b?hav(z.b[0],z.b[1])/2:z.r;
+const inBox=(p,z,m=0)=>{const dl=(z.b[1][0]-z.b[0][0])*m,dg=(z.b[1][1]-z.b[0][1])*m;return p[0]>z.b[0][0]-dl&&p[0]<z.b[1][0]+dl&&p[1]>z.b[0][1]-dg&&p[1]<z.b[1][1]+dg};
+const inZ=(p,z,m=0)=>z.b?inBox(p,z,m):hav(p,z.c)<z.r*(1+m);
+const inZone=p=>st.zones.find(z=>inZ(p,z));
+function nudge(p){for(let t=0;t<4;t++){const z=st.zones.find(z=>inZ(p,z,0.15));if(!z)break;const c=zCenter(z);p=dest(c,bearing(c,p),zRad(z)*1.3)}return p}
+function zonePoly(z){if(z.b){const[[s,w],[n,e]]=z.b;return[[w,s],[e,s],[e,n],[w,n],[w,s]].map(q=>[+q[0].toFixed(6),+q[1].toFixed(6)])}const o=[];for(let i=0;i<=16;i++){const q=dest(z.c,i*22.5,z.r);o.push([+q[1].toFixed(6),+q[0].toFixed(6)])}return o}
+
+/* ---------- units ---------- */
+const M_PER=()=>st.unit==='mi'?1609.344:1000;
+const fmtD=m=>(m/M_PER()).toFixed(2)+' '+st.unit;
+const hU=()=>st.unit==='mi'?'ft':'m';
+const fmtH=m=>Math.round(st.unit==='mi'?m*3.28084:m).toLocaleString();
+const target=()=>st.dist*M_PER();
+
+/* ---------- network ---------- */
+let last=0;
+async function getJSON(url,gap=400,opts={}){const w=Math.max(0,last+gap-Date.now());if(w)await new Promise(r=>setTimeout(r,w));last=Date.now();const ac=new AbortController(),to=setTimeout(()=>ac.abort(),30000);let r;try{r=await fetch(url,Object.assign({signal:ac.signal},opts))}catch(e){throw new Error(e.name==='AbortError'?'timed out':'could not connect')}finally{clearTimeout(to)}const txt=await r.text().catch(()=>'');let j=null;try{j=JSON.parse(txt)}catch(e){}if(!r.ok)throw new Error((j&&(j.error||j.error_message))||('HTTP '+r.status+' '+txt.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,140)));if(j==null)throw new Error('reply was not JSON: '+txt.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,140));return j}
+function costing(plain){if(plain)return{pedestrian:{walkway_factor:1,sidewalk_factor:1,use_tracks:0.5,use_hills:0.5,use_living_streets:0.5,step_penalty:15}};const s={any:{walkway_factor:1,sidewalk_factor:1,use_tracks:0.5},prefer:{walkway_factor:0.6,sidewalk_factor:1.4,use_tracks:0.75},strong:{walkway_factor:0.3,sidewalk_factor:2.2,use_tracks:1}}[st.surface];return{pedestrian:Object.assign({},s,{use_hills:st.terrain==='any'?0.5:0.05,use_living_streets:0.6,step_penalty:30})}}
+async function route(locs,plain){const body={locations:locs.map((p,i)=>({lat:+p[0].toFixed(6),lon:+p[1].toFixed(6),type:(i===0||i===locs.length-1)?'break':'through'})),costing:'pedestrian',costing_options:costing(plain),units:'kilometers',directions_type:'none'};if(st.zones.length)body.exclude_polygons=st.zones.map(zonePoly);const j=await getJSON(VAL+'/route?json='+encodeURIComponent(JSON.stringify(body)));let pts=[];for(const leg of j.trip.legs){const s=decode(leg.shape);pts=pts.length?pts.concat(s.slice(1)):s}if(pts.length<2)throw new Error('empty route');return plain?pts:despur(pts)}
+
+/* remove short in-and-back dead ends (e.g. 30 m up a side path and back) */
+function despur(pts,maxLen=160,tol=10){let p=pts.slice(),changed=true,guard=0;
+  while(changed&&guard++<20){changed=false;for(let i=0;i<p.length-2&&!changed;i++){let run=0,far=0;
+    for(let j=i+1;j<p.length;j++){run+=hav(p[j-1],p[j]);if(run>maxLen)break;far=Math.max(far,hav(p[i],p[j]));
+      if(j>i+1&&hav(p[i],p[j])<tol&&run>2*tol&&far<run*0.55&&!(i===0&&j===p.length-1)){p.splice(i+1,j-i);changed=true;break}}}}
+  return p}
+function straightSeg(a,b){const d=hav(a,b),n=Math.max(1,Math.ceil(d/25)),o=[];for(let k=0;k<=n;k++)o.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n]);return o}
+/* route a waypoint list where some legs are straight lines (sl[j] true = leg j straight) */
+async function routeLegs(w,sl,plain){if(!sl||!sl.some(Boolean))return route(w,plain);let out=[],j=0;
+  const add=seg=>{out=out.length?out.concat(seg.slice(1)):seg};
+  while(j<w.length-1){if(sl[j]){add(straightSeg(w[j],w[j+1]));j++;continue}let k=j;while(k<w.length-1&&!sl[k])k++;add(await route(w.slice(j,k+1),plain));j=k}
+  return out}
+let shiftDown=false,straightMode=false;
+addEventListener('keydown',e=>{if(e.key==='Shift')shiftDown=true;if(e.key==='Escape'&&sel>=0&&!draw&&!(e.target&&e.target.matches&&e.target.matches('input'))){pick(sel)}});addEventListener('keyup',e=>{if(e.key==='Shift')shiftDown=false});addEventListener('blur',()=>{shiftDown=false});
+function setStraight(v){straightMode=v;document.querySelectorAll('.slT').forEach(b=>{b.setAttribute('aria-pressed',String(v));b.textContent=v?'Straight lines: on':'Straight lines: off'})}
+async function elevation(pts){const c=cum(pts),L=c[c.length-1];const n=Math.max(2,Math.min(240,Math.round(L/25)));const rs=resample(pts,c,n);const j=await getJSON(VAL+'/height?json='+encodeURIComponent(JSON.stringify({encoded_polyline:encode(rs),range:true,height_precision:1})));let h=(j.range_height||[]).map(x=>x[1]);if(h.length!==rs.length)h=(j.height||[]);let lv=null;h=h.map(v=>v==null?lv:(lv=v));const first=h.find(v=>v!=null);h=h.map(v=>v==null?(first??0):v);return{p:rs,d:cum(rs),h}}
+async function geocode(q){return getJSON('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q='+encodeURIComponent(q),1100)}
+
+/* ---------- stats, scoring, duplicates ---------- */
+function stats(d,h){const sm=h.map((v,i)=>{let s=0,n=0;for(let k=Math.max(0,i-2);k<=Math.min(h.length-1,i+2);k++){s+=h[k];n++}return s/n});let gain=0,loss=0,ref=sm[0];for(let i=1;i<sm.length;i++){const dh=sm[i]-ref;if(dh>=2){gain+=dh;ref=sm[i]}else if(dh<=-2){loss-=dh;ref=sm[i]}}let maxG=0,j=0;for(let i=0;i<d.length;i++){while(j<d.length-1&&d[j]-d[i]<100)j++;const run=d[j]-d[i];if(run>=60){const g=Math.abs(sm[j]-sm[i])/run*100;if(g>maxG)maxG=g}}return{gain,loss,maxG,sm}}
+function score(c){const err=Math.abs(c.L-target())/target();const pen=err>0.12?100+err*100:err*20;let sc=pen+(st.terrain==='climb'?c.gain/(c.L/1000):st.terrain==='grade'?c.maxG*1.5:0);if(c.pf!=null)sc-=c.pf*({any:0,prefer:12,strong:30}[st.surface]);return sc}
+function same(a,b){if(Math.abs(a.L-b.L)/b.L>0.06)return false;const n=20;let near=0;for(let k=0;k<n;k++){const p=a.p[Math.floor(k*(a.p.length-1)/(n-1))];let m=1e9;for(const q of b.p){const d=hav(p,q);if(d<m)m=d;if(m<50)break}if(m<70)near++}return near>=17}
+
+/* ---------- candidate plans (batch rotates directions/shapes) ---------- */
+
+/* ---------- parks & paths from OpenStreetMap (Overpass) ---------- */
+let geo=null,lat0=0,lon0=0,kx=1;
+function setOrigin(p){lat0=p[0];lon0=p[1];kx=Math.cos(rad(lat0))*111320}
+const XY=p=>[(p[1]-lon0)*kx,(p[0]-lat0)*110540];
+const CELL=120,ck=(x,y)=>Math.floor(x/CELL)+','+Math.floor(y/CELL);
+function joinRings(ways){const eq=(a,b)=>Math.abs(a[0]-b[0])<1e-7&&Math.abs(a[1]-b[1])<1e-7,rings=[],open=ways.map(w=>w.slice());
+  while(open.length){let r=open.shift(),grew=true;while(grew&&!(r.length>3&&eq(r[0],r.at(-1)))){grew=false;for(let i=0;i<open.length;i++){const w=open[i];
+    if(eq(r.at(-1),w[0]))r=r.concat(w.slice(1));else if(eq(r.at(-1),w.at(-1)))r=r.concat(w.slice(0,-1).reverse());else if(eq(r[0],w.at(-1)))r=w.slice(0,-1).concat(r);else if(eq(r[0],w[0]))r=w.slice(1).reverse().concat(r);else continue;open.splice(i,1);grew=true;break}}
+    if(r.length>3)rings.push(r)}return rings}
+function inRing(x,y,r){let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const[xi,yi]=r[i],[xj,yj]=r[j];if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))c=!c}return c}
+function parkAt(x,y){if(!geo)return -1;for(let i=0;i<geo.parks.length;i++){const k=geo.parks[i],b=k.bb;if(x<b[0]||x>b[2]||y<b[1]||y>b[3])continue;if(k.rings.some(r=>inRing(x,y,r)))return i}return -1}
+function nearPath(x,y,m){if(!geo)return false;const cx=Math.floor(x/CELL),cy=Math.floor(y/CELL);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const L=geo.grid.get((cx+a)+','+(cy+b));if(!L)continue;for(const[ax,ay,bx,by]of L){const dx=bx-ax,dy=by-ay,l2=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/l2)),ex=ax+t*dx-x,ey=ay+t*dy-y;if(ex*ex+ey*ey<m*m)return true}}return false}
+async function loadGeo(){const R=Math.round(Math.min(6000,Math.max(1500,target()/2+500))),s=st.start,key=s.map(v=>v.toFixed(2)).join()+'|'+Math.ceil(R/1000);if(geo&&geo.key===key)return geo.src;
+  setOrigin(s);const N=dest(s,0,R)[0],S=dest(s,180,R)[0],E=dest(s,90,R)[1],W=dest(s,270,R)[1],bb=`${S.toFixed(5)},${W.toFixed(5)},${N.toFixed(5)},${E.toFixed(5)}`,errs=[];
+  // cached result for this area (parks and paths barely change)
+  try{const c=JSON.parse(localStorage.getItem('rrpGeo:'+key)||'null');if(c&&Date.now()-c.t<30*864e5){buildGeo(key,c.parks,c.paths,c.src);return c.src+' (saved)'}}catch(e){}
+  const keep=(parks,paths,src)=>{buildGeo(key,parks,paths,src);try{const r5=a=>a.map(p=>[+p[0].toFixed(5),+p[1].toFixed(5)]);const v=JSON.stringify({t:Date.now(),src,parks:parks.map(k=>({name:k.name,rings:k.rings.map(r5)})),paths:paths.map(r5)});if(src==='osm'&&v.length<2.5e6)localStorage.setItem('rrpGeo:'+key,v)}catch(e){}return src};
+  // 1) OpenStreetMap parks + trails (light bbox query; tag-less elements are trails)
+  const q=`[out:json][timeout:60][bbox:${bb}];(way[leisure~"^(park|nature_reserve|garden|recreation_ground)$"];relation[leisure~"^(park|nature_reserve)$"];);out tags geom;way[highway~"^(footway|path|cycleway|track|pedestrian|bridleway)$"][footway!~"^(sidewalk|crossing)$"];out skel geom;`;
+  for(const host of['https://overpass.private.coffee/api/interpreter','https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter']){
+    try{const j=await getJSON(host+'?data='+encodeURIComponent(q),0);const parks=[],paths=[];
+      for(const el of j.elements||[]){const t=el.tags;
+        if(!t&&el.type==='way'&&el.geometry)paths.push(el.geometry.map(g=>[g.lat,g.lon]));
+        else if(t&&el.type==='way'&&el.geometry)parks.push({name:t.name||'',rings:[el.geometry.map(g=>[g.lat,g.lon])]});
+        else if(t&&el.type==='relation'&&el.members){const ws=el.members.filter(m=>m.type==='way'&&m.role!=='inner'&&m.geometry).map(m=>m.geometry.filter(Boolean).map(g=>[g.lat,g.lon]));parks.push({name:t.name||'',rings:ws.length===1?ws:joinRings(ws)})}}
+      if(j.remark&&!parks.length&&!paths.length)throw new Error(String(j.remark).slice(0,120));
+      if(!parks.length&&!paths.length)throw new Error('no data returned');
+      return keep(parks,paths,'osm')}catch(e){errs.push(host.replace('https://','').split('/')[0]+': '+(e.message||e.name))}}
+  // 2) Esri USA Detailed Parks (park outlines only, US)
+  try{const u='https://services.arcgis.com/P3ePLMYs2RVChkJx/arcgis/rest/services/USA_Detailed_Parks/FeatureServer/0/query?where=1%3D1&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&outSR=4326&geometryPrecision=6&maxAllowableOffset=0.00003&resultRecordCount=1000&f=geojson&geometry='+[W,S,E,N].map(v=>v.toFixed(5)).join(',');
+    const j=await getJSON(u,0);if(j.error)throw new Error(j.error.message||'query error');const parks=[];
+    for(const f of j.features||[]){const g=f.geometry,pr=f.properties||{};if(!g||!/Polygon/.test(g.type))continue;const polys=g.type==='Polygon'?[g.coordinates]:g.coordinates;parks.push({name:pr.NAME||pr.Name||pr.name||'',rings:polys.map(pl=>pl[0].map(c=>[c[1],c[0]]))})}
+    if(!parks.length)throw new Error('no parks found');return keep(parks,[],'esri')}catch(e){errs.push('esri parks: '+(e.message||e.name))}
+  // 3) Nominatim park outlines
+  try{const parks=[];for(const term of['park','parks']){const j=await getJSON(`https://nominatim.openstreetmap.org/search?format=jsonv2&polygon_geojson=1&bounded=1&limit=40&viewbox=${W},${N},${E},${S}&q=${encodeURIComponent(term)}`,1100);
+      for(const x of j||[]){const g=x.geojson;if(!g||!/Polygon/.test(g.type))continue;const polys=g.type==='Polygon'?[g.coordinates]:g.coordinates;parks.push({name:x.name||(x.display_name||'').split(',')[0],rings:polys.map(pl=>pl[0].map(c=>[c[1],c[0]]))})}if(parks.length)break}
+    if(!parks.length)throw new Error('no parks found');return keep(parks,[],'nominatim')}catch(e){errs.push('nominatim: '+(e.message||e.name))}
+  geo=null;throw new Error(errs.join('; '))}
+function buildGeo(key,parks,paths,src){geo={key,src,parks:[],grid:new Map(),pn:[]};
+  for(const k of parks){const rings=k.rings.filter(r=>r.length>3).map(r=>r.map(XY));if(!rings.length)continue;
+    let area=0,bb=[1e9,1e9,-1e9,-1e9];for(const r of rings){for(let i=0,j=r.length-1;i<r.length;j=i++){area+=(r[j][0]+r[i][0])*(r[j][1]-r[i][1]);bb[0]=Math.min(bb[0],r[i][0]);bb[1]=Math.min(bb[1],r[i][1]);bb[2]=Math.max(bb[2],r[i][0]);bb[3]=Math.max(bb[3],r[i][1])}}
+    area=Math.abs(area)/2;if(area>4000&&!geo.parks.some(o=>Math.abs(o.area-area)<1&&o.name===k.name))geo.parks.push({name:k.name,rings,bb,area,n:0,sx:0,sy:0})}
+  geo.parks.sort((a,b)=>a.area-b.area);
+  const addPn=(x,y)=>{const pi=parkAt(x,y);if(pi<0)return;geo.pn.push({x,y,ll:[lat0+y/110540,lon0+x/kx],pi});const pk=geo.parks[pi];pk.n++;pk.sx+=x;pk.sy+=y};
+  for(const ll of paths){const w=ll.map(XY);for(let i=0;i<w.length;i++){const[x,y]=w[i];
+    if(i>0){const[px,py]=w[i-1],seg=[px,py,x,y],keys=new Set(),n=Math.max(1,Math.ceil(Math.hypot(x-px,y-py)/(CELL/2)));for(let t=0;t<=n;t++)keys.add(ck(px+(x-px)*t/n,py+(y-py)*t/n));for(const kk of keys){if(!geo.grid.has(kk))geo.grid.set(kk,[]);geo.grid.get(kk).push(seg)}
+      const sl=Math.hypot(x-px,y-py);for(let d=60;d<sl;d+=60)addPn(px+(x-px)*d/sl,py+(y-py)*d/sl)}
+    addPn(x,y)}}
+  if(!paths.length)for(const k of geo.parks){const st2=Math.max(60,Math.sqrt(k.area/400));for(let x=k.bb[0]+st2/2;x<k.bb[2];x+=st2)for(let y=k.bb[1]+st2/2;y<k.bb[3];y+=st2)addPn(x,y)}
+}
+function snapD(){return st.surface==='strong'?Math.min(1500,target()*0.16):st.surface==='prefer'?Math.min(700,target()*0.08):0}
+function snap(p,maxD){if(!geo||!geo.pn.length||!maxD)return p;const[x,y]=XY(p);let best=null,bd=maxD*maxD;for(const n of geo.pn){const dx=n.x-x,dy=n.y-y,d=dx*dx+dy*dy;if(d<bd){bd=d;best=n}}return best?best.ll:p}
+function parkFrac(pts){if(!geo)return null;let n=0;for(const p of pts){const[x,y]=XY(p);if(parkAt(x,y)>=0||nearPath(x,y,12))n++}return n/pts.length}
+function topParks(){if(!geo||st.surface==='any')return[];const D=target();return geo.parks.filter(k=>k.n>=6).map(k=>({name:k.name,c:[lat0+k.sy/k.n/110540,lon0+k.sx/k.n/kx],n:k.n})).filter(k=>hav(st.start,k.c)<D/2).sort((a,b)=>b.n-a.n).slice(0,2)}
+function plans(dl,bt){const D=target(),s=st.start,o=[];const rot=[0,45,22.5,67.5,11.25,56.25,33.75,78.75][bt%8];
+  for(const pk of topParks()){const b=bearing(s,pk.c)+(bt?[0,25,-25,40,-40][bt%5]:0),nm=pk.name||'the park';
+    if(st.mode==='loop')o.push({label:'Loop through '+nm,build:k=>{const r=D/(2*Math.PI)/1.3*k,c=dest(s,b,r),a=(b+180)%360;return[s,dest(c,a+90,r),dest(c,a+180,r),dest(c,a+270,r),s]}});
+    if(st.mode==='oab')o.push({label:'Out to '+nm+' and back',oab:true,build:k=>[s,dest(s,b,D/2/1.25*k)]})}
+  if(st.mode==='loop')for(const b0 of[0,90,180,270]){const b=b0+rot;
+    if(bt%2===0)o.push({label:'Loop heading '+compass(b),build:k=>{const r=D/(2*Math.PI)/1.3*k,c=dest(s,b,r),a=(b+180)%360;return[s,dest(c,a+90,r),dest(c,a+180,r),dest(c,a+270,r),s]}});
+    else o.push({label:'Triangle loop heading '+compass(b),build:k=>{const sd=D/3/1.25*k;return[s,dest(s,b-30,sd),dest(s,b+30,sd),s]}})}
+  if(st.mode==='oab')for(const b0 of[0,90,180,270]){const b=b0+rot;o.push({label:'Out '+compass(b)+' and back',oab:true,build:k=>[s,dest(s,b,D/2/1.25*k)]})}
+  return o}
+/* routes anchored on stops (and/or a finish): base route + detours on one leg */
+const anchored=()=>st.mode==='p2p'||st.wps.length>0;
+function anchors(){const s=st.start,w=st.wps;return st.mode==='loop'?[s,...w,s]:st.mode==='oab'?[s,...w]:[s,...w,st.end]}
+function plansA(dl,bt){const D=target(),A=anchors(),o=[];if(dl==null)return o;
+  if(st.mode==='oab'){if(D<=dl*1.08)return o;const last=A.at(-1),b0=bearing(A.at(-2),last),rot=[0,30,-30,15,-15][bt%5];
+    for(const off of[0,-70,70,180]){const b=b0+off+rot;o.push({label:'Out past stop '+(A.length-1)+', on '+compass(b),oab:true,build:k=>[...A,dest(last,b,(D-dl)/2/1.25*k)]})}return o}
+  if(D<=dl*1.1)return o;
+  const names=['start',...st.wps.map((_,i)=>'stop '+(i+1)),st.mode==='p2p'?'finish':'start'];
+  const fs=[[0.35,0.65],[0.5,0.2],[0.8,0.5]][bt%3];
+  for(let i=0;i<A.length-1;i++)for(const side of[-90,90])for(const f of fs){if(o.length>=6)break;const a=A[i],b=A[i+1],dd=hav(a,b),br=bearing(a,b);
+    o.push({label:`Detour ${compass(br+side)} between ${names[i]} and ${names[i+1]}`,build:k=>{const L=(dd*1.25+(D-dl))*k/1.25,h=Math.sqrt(Math.max(0,(L/2)**2-(dd/2)**2));return[...A.slice(0,i+1),dest(dest(a,br,dd*f),br+side,h),...A.slice(i+1)]}})}
+  return o}
+async function realise(p){const D=target();let k=1,res=null;for(let it=0;it<3;it++){let w=p.build(k);w=w.map((q,i)=>{if(i===0||(i===w.length-1&&!p.oab)||st.wps.includes(q))return q;const sn=snap(q,snapD());return inZone(sn)?nudge(q):nudge(sn)});let pts=await route(w);if(p.oab)pts=pts.concat(pts.slice(0,-1).reverse());const L=cum(pts).at(-1);res={pts,L,w,oab:!!p.oab};if(p.fixed)break;const ratio=D/L;if(Math.abs(1-ratio)<0.06)break;k*=Math.min(2.5,Math.max(0.4,ratio))}const e=await elevation(res.pts);return Object.assign({label:p.label,pf:parkFrac(e.p)},res,e,stats(e.d,e.h))}
+function resort(){const cur=cands[sel];cands.sort((a,b)=>score(a)-score(b));sel=cur?cands.indexOf(cur):(cands.length?0:-1)}
+
+async function generate(more){
+  if(busy)return;
+  if(!st.start)return say('Set a start point first: search for a place or click the map.',true);
+  if(st.mode==='p2p'&&!st.end)return say('Set a finish point for an A → B route.',true);
+  if(!(st.dist>0))return say('Enter a distance.',true);
+  if(inZone(st.start)||(st.mode==='p2p'&&inZone(st.end)))return say('Your start or finish is inside an avoid zone. Move it or remove that zone.',true);
+  if(st.wps.some(inZone))return say('One of your stops is inside an avoid zone. Move the stop or remove that zone.',true);
+  busy=true;setBtns();
+  if(!more){cands=[];sel=-1;batch=0;directLen=null;drawCands();drawMap();drawElev()}else batch++;
+  let fails=0,dups=0,added=0;
+  try{
+    let parkNote='';if(!more)$('#errbox').hidden=true;if(!more||!geo){say('Looking up parks and paths nearby…');try{const src=await loadGeo();if(st.surface!=='any'&&!topParks().length)parkNote=' No sizable parks found within reach of this distance.';else if(/^(esri|nominatim)/.test(src))parkNote=' (Trail servers are busy, so routes are steered by park outlines only. Try again later for trail detail.)'}catch(e){geo=null;parkNote=' Park data couldn’t be loaded, so park preference is limited. Details below.';$('#errtxt').textContent=String(e.message||e).split('; ').join('\n');$('#errbox').hidden=false}}
+    const anc=anchored();
+    if(anc&&!more){say(st.wps.length?'Routing through your stops…':'Finding the most direct route…');const c=await realise({label:st.wps.length?'Most direct through your stops':'Most direct',fixed:true,oab:st.mode==='oab',build:anchors});directLen=c.L;cands.push(c);sel=0;added++;drawCands();drawMap(true)}
+    const list=anc?plansA(directLen,batch):plans(null,batch);
+    if(!list.length&&anc)say(`The most direct route${st.wps.length?' through your stops':''} is already about ${fmtD(directLen)}, so there’s nothing to add. Increase the distance for detours.`);
+    for(let i=0;i<list.length;i++){say(`Checking ${more?'new ':''}route ${i+1} of ${list.length}…`);try{const c=await realise(list[i]);if(cands.some(o=>same(c,o))){dups++;continue}cands.push(c);added++;if(sel<0)sel=0;resort();drawCands();drawMap(!more&&cands.length===1)}catch(e){fails++}}
+    if(!cands.length)throw new Error('No routes came back. The routing server may be busy, or avoid zones may be blocking every way out. Try again in a minute.');
+    if(!more){cands.sort((a,b)=>score(a)-score(b));sel=0;drawMap(true)}else{resort();drawMap()}
+    drawCands();drawElev();
+    const extra=[fails&&`${fails} failed`,dups&&`${dups} duplicate${dups>1?'s':''} skipped`].filter(Boolean).join(', ');
+    if(list.length||!more)say(more?(added?`Added ${added} new route${added>1?'s':''}${extra?` (${extra})`:''}. Tap More routes again for other directions.`:`No new routes this time${extra?` (${extra})`:''}. Try More routes again.`):`${cands.length} route${cands.length>1?'s':''} found${extra?` (${extra})`:''}. Best match is listed first.${parkNote}`+(Math.abs(cands[0].L-target())/target()>0.1?' Distances are a bit off here; the street grid limits how closely a route can match.':''));
+  }catch(e){say(e.message||String(e),true)}
+  busy=false;setBtns();
+}
+function setBtns(){const dr=!!draw;$('#go').disabled=busy||dr;$('#more').disabled=busy||dr||!cands.length;$('#gpx').disabled=busy||sel<0;$('#editBtn').disabled=busy||dr||sel<0||!(cands[sel]&&cands[sel].w);$('#saveBtn').disabled=busy||sel<0;$('#drawBtn').disabled=busy||dr;if(sel<0&&editing){editing=false;$('#editBtn').setAttribute('aria-pressed','false');$('#editHint').hidden=true}}
+
+/* ---------- UI: panel ---------- */
+function say(t,err){const s=$('#status');s.textContent=t;s.className='status'+(err?' err':'')}
+function spark(c){const W=300,H=28,mx=Math.max(...c.sm),mn=Math.min(...c.sm),L=c.d.at(-1)||1,rg=Math.max(mx-mn,45);const pts=c.d.map((d,i)=>`${(d/L*W).toFixed(1)},${(H-2-(c.sm[i]-mn)/rg*(H-4)).toFixed(1)}`).join(' ');return`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="${cv('--route')}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`}
+function drawCands(){$('#cands').innerHTML=cands.map((c,i)=>`<div class="cand" role="button" tabindex="0" data-i="${i}" aria-pressed="${i===sel}"><div class="top"><span>${esc(c.label)}</span>${!c.own&&i===cands.findIndex(x=>!x.own)?'<span class="tag">Best match</span>':''}<button class="x" data-x="${i}" aria-label="Hide this route" title="Hide this route">✕</button></div><div class="nums"><span>${(c.L/M_PER()).toFixed(2)}<small>${st.unit}</small></span><span>${fmtH(c.gain)}<small>${hU()} climb</small></span><span>${c.maxG.toFixed(1)}<small>% max grade</small></span>${c.pf!=null?`<span>${Math.round(c.pf*100)}<small>% paths &amp; parks</small></span>`:''}</div>${spark(c)}</div>`).join('');setBtns()}
+function pick(i){sel=(i===sel)?-1:i;if(sel<0&&editing){editing=false;$('#editBtn').setAttribute('aria-pressed','false');$('#editHint').hidden=true}drawCands();drawMap();drawElev()}
+$('#cands').addEventListener('click',e=>{const x=e.target.closest('[data-x]');if(x){const i=+x.dataset.x,cur=cands[sel];cands.splice(i,1);sel=cur&&cands.includes(cur)?cands.indexOf(cur):(cands.length?0:-1);drawCands();drawMap();drawElev();if(!cands.length)say('All routes hidden. Tap More routes or Find routes for others.');return}const b=e.target.closest('.cand');if(b)pick(+b.dataset.i)});
+$('#cands').addEventListener('keydown',e=>{const b=e.target.closest('.cand');if(b&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pick(+b.dataset.i)}});
+function setSeg(id,key){const el=$(id);const upd=()=>el.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===st[key]));el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st[key]=b.dataset.v;upd();save();onChange(key)});upd();return upd}
+const updClick=setSeg('#click','click');
+setSeg('#mode','mode');setSeg('#terrain','terrain');setSeg('#surface','surface');setSeg('#unit','unit');
+function onChange(k){
+  if(k==='mode'){$('#endBox').style.display=st.mode==='p2p'?'':'none';$('#clickEnd').hidden=st.mode!=='p2p';if(st.mode!=='p2p'&&st.click==='end'){st.click='start';updClick()}drawPins()}
+  if(k==='click')setAvoidMode();
+  if(k==='unit'){const f=st.unit==='km'?1.609344:1/1.609344;st.dist=Math.round(st.dist*f*10)/10;syncDist();save();drawCands();drawElev()}
+  if(k==='terrain'&&cands.length){resort();drawCands()}}
+function syncDist(){$('#dist').value=st.dist;const r=$('#distR');r.max=st.unit==='mi'?26.2:42.2;r.value=st.dist}
+$('#dist').addEventListener('input',e=>{const v=parseFloat(e.target.value);if(v>0){st.dist=v;$('#distR').value=v;save()}});
+$('#distR').addEventListener('input',e=>{st.dist=+e.target.value;$('#dist').value=st.dist;save()});
+$('#go').addEventListener('click',()=>generate(false));
+$('#more').addEventListener('click',()=>generate(true));
+function setPoint(which,ll,name){if(which==='wp'){st.wps.push(ll);st.wpn.push(name||`Dropped pin ${ll[0].toFixed(4)}, ${ll[1].toFixed(4)}`);save();drawWps();return}st[which]=ll;st[which+'Name']=name||`Dropped pin ${ll[0].toFixed(4)}, ${ll[1].toFixed(4)}`;save();drawPins();if(which==='start'&&st.mode==='p2p'&&!st.end){st.click='end';updClick()}}
+function wireSearch(form,input,list,which){$(form).addEventListener('submit',async e=>{e.preventDefault();const q=$(input).value.trim();if(!q)return;$(list).innerHTML='<li><button type="button" disabled>Searching…</button></li>';try{const r=await geocode(q);$(list).innerHTML=r.length?r.map((x,i)=>`<li><button type="button" data-i="${i}">${esc(x.display_name)}</button></li>`).join(''):'<li><button type="button" disabled>No matches</button></li>';$(list).onclick=ev=>{const b=ev.target.closest('button[data-i]');if(!b)return;const x=r[+b.dataset.i];setPoint(which,[+x.lat,+x.lon],x.display_name.split(',').slice(0,2).join(','));$(list).innerHTML='';map.setView([+x.lat,+x.lon],15)}}catch(err){$(list).innerHTML='<li><button type="button" disabled>Search failed. Check your connection.</button></li>'}})}
+wireSearch('#fStart','#qStart','#rStart','start');wireSearch('#fEnd','#qEnd','#rEnd','end');wireSearch('#fWp','#qWp','#rWp','wp');
+$('#locBtn').addEventListener('click',()=>{if(!navigator.geolocation)return say('Location is not available in this browser.',true);say('Getting your location…');navigator.geolocation.getCurrentPosition(p=>{setPoint('start',[p.coords.latitude,p.coords.longitude],'My location');map.setView(st.start,15);say('')},()=>say('Could not get your location. Search or click the map instead.',true),{timeout:10000})});
+
+
+$('#errcopy').addEventListener('click',async()=>{const t=$('#errtxt').textContent;try{await navigator.clipboard.writeText(t);$('#errcopy').textContent='Copied'}catch(e){const r=document.createRange();r.selectNodeContents($('#errtxt'));const sl=getSelection();sl.removeAllRanges();sl.addRange(r);$('#errcopy').textContent='Selected, press Ctrl+C'}setTimeout(()=>$('#errcopy').textContent='Copy details',2500)});
+/* ---------- map ---------- */
+const map=L.map('map',{zoomControl:true}).setView(st.start||[38.637,-90.285],st.start?14:13);
+const esri=n=>`https://server.arcgisonline.com/ArcGIS/rest/services/${n}/MapServer/tile/{z}/{y}/{x}`;
+const bases={
+  'Streets':L.tileLayer(esri('World_Street_Map'),{maxZoom:19,attribution:'Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors'}),
+  'Topo (trails & contours)':L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,subdomains:'abc',attribution:'© OpenStreetMap contributors, SRTM | © OpenTopoMap (CC-BY-SA)'}),
+  'Satellite':L.tileLayer(esri('World_Imagery'),{maxZoom:19,attribution:'Tiles © Esri — Maxar, Earthstar Geographics'})
+};
+let baseName='Streets';try{baseName=localStorage.getItem('runRoutePlannerBase')||baseName}catch(e){}
+(bases[baseName]||bases.Streets).addTo(map);
+L.control.layers(bases,null,{position:'topright'}).addTo(map);
+map.on('baselayerchange',e=>{try{localStorage.setItem('runRoutePlannerBase',e.name)}catch(err){}});
+const zoneLayer=L.layerGroup().addTo(map),routeLayer=L.layerGroup().addTo(map),pinLayer=L.layerGroup().addTo(map);
+map.on('click',e=>{const ll=[e.latlng.lat,e.latlng.lng];
+  if(draw){addDrawPoint(ll,(e.originalEvent&&e.originalEvent.shiftKey)!==straightMode);return}
+  if(st.click==='avoid')return;
+  if(st.click==='wp'){setPoint('wp',ll);if(cands.length)say('Stop added. Tap Find routes to re-plan through it.');return}
+  if(st.mode==='p2p'&&st.click==='end')setPoint('end',ll);else setPoint('start',ll)});
+const wpLayer=L.layerGroup().addTo(map);
+function drawWps(){wpLayer.clearLayers();
+  st.wps.forEach((w,i)=>{const m=L.marker(w,{draggable:true,icon:L.divIcon({className:'wpi',html:`<span>${i+1}</span>`,iconSize:[26,26],iconAnchor:[13,13]})}).addTo(wpLayer);
+    m.on('dragend',()=>{const p=m.getLatLng();st.wps[i]=[+p.lat.toFixed(6),+p.lng.toFixed(6)];st.wpn[i]=`Moved pin ${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}`;save();drawWps()});
+    const d=document.createElement('div');d.className='zpop';const b=document.createElement('button');b.textContent='Remove stop '+(i+1);b.onclick=()=>{map.closePopup();removeWp(i)};d.appendChild(b);m.bindPopup(d)});
+  $('#wList').innerHTML=st.wps.map((w,i)=>`<li><b>${i+1}</b><span>${esc(st.wpn[i])}</span><button data-r="${i}" aria-label="Remove stop ${i+1}">✕</button></li>`).join('')}
+function removeWp(i){st.wps.splice(i,1);st.wpn.splice(i,1);save();drawWps()}
+$('#wList').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(b)removeWp(+b.dataset.r)});
+function drawZones(){zoneLayer.clearLayers();st.zones.forEach((z,i)=>{const sty={color:'#b3261e',weight:2,dashArray:'6 5',fillColor:'#b3261e',fillOpacity:.14,bubblingMouseEvents:false};const c=(z.b?L.rectangle(z.b,sty):L.circle(z.c,Object.assign({radius:z.r},sty))).addTo(zoneLayer);const d=document.createElement('div');d.className='zpop';const b=document.createElement('button');b.textContent='Remove this zone';b.onclick=()=>{st.zones.splice(i,1);save();map.closePopup();drawZones()};d.appendChild(b);c.bindPopup(d)});
+  $('#zCount').textContent=st.zones.length?`${st.zones.length} zone${st.zones.length>1?'s':''} avoided`:'No zones yet';$('#zClear').disabled=!st.zones.length}
+$('#zClear').addEventListener('click',()=>{st.zones=[];save();drawZones()});
+
+/* drag-to-draw avoid boxes */
+const mc=map.getContainer();let drawing=null;
+function setAvoidMode(){const on=st.click==='avoid';if(on){map.dragging.disable();mc.style.touchAction='none'}else{map.dragging.enable();mc.style.touchAction=''}mc.classList.toggle('avoiding',on)}
+mc.addEventListener('pointerdown',e=>{if(st.click!=='avoid'||e.button>0)return;if(e.target.closest('.leaflet-control,.leaflet-popup,.leaflet-interactive'))return;e.preventDefault();const a=map.mouseEventToLatLng(e);drawing={a,rect:L.rectangle([a,a],{color:'#b3261e',weight:2,dashArray:'6 5',fillColor:'#b3261e',fillOpacity:.14,interactive:false}).addTo(map)};try{mc.setPointerCapture(e.pointerId)}catch(err){}});
+mc.addEventListener('pointermove',e=>{if(!drawing)return;drawing.rect.setBounds(L.latLngBounds(drawing.a,map.mouseEventToLatLng(e)))});
+function endDraw(e){if(!drawing)return;const b=drawing.rect.getBounds();drawing.rect.remove();drawing=null;
+  const sw=map.latLngToContainerPoint(b.getSouthWest()),ne=map.latLngToContainerPoint(b.getNorthEast());if(Math.abs(ne.x-sw.x)<12||Math.abs(ne.y-sw.y)<12)return;
+  st.zones.push({b:[[+b.getSouth().toFixed(6),+b.getWest().toFixed(6)],[+b.getNorth().toFixed(6),+b.getEast().toFixed(6)]]});save();drawZones();if(cands.length)say('Zone added. Tap Find routes to re-plan around it.')}
+mc.addEventListener('pointerup',endDraw);mc.addEventListener('pointercancel',()=>{if(drawing){drawing.rect.remove();drawing=null}});
+function drawPins(){pinLayer.clearLayers();$('#lStart').textContent=st.start?st.startName:'Not set. Search, or click the map.';$('#lEnd').textContent=st.end?st.endName:'Not set';
+  if(st.start)L.circleMarker(st.start,{radius:9,color:'#fff',weight:3,fillColor:'#1fbf6a',fillOpacity:1}).addTo(pinLayer).bindTooltip('Start');
+  if(st.mode==='p2p'&&st.end)L.circleMarker(st.end,{radius:9,color:'#fff',weight:3,fillColor:'#ff4d6d',fillOpacity:1}).addTo(pinLayer).bindTooltip('Finish')}
+function drawMap(fit){routeLayer.clearLayers();const alt=cv('--alt'),acc=cv('--route'),showAlts=st.showAlts!==false&&!draw&&!editing;cands.forEach((c,i)=>{if(i===sel||!showAlts)return;L.polyline(c.pts,{color:alt,weight:4,opacity:.7}).addTo(routeLayer).on('click',ev=>{L.DomEvent.stop(ev);pick(i)})});
+  const c=draw?null:cands[sel];if(c){L.polyline(c.pts,{color:'#fff',weight:9,opacity:.9,interactive:false}).addTo(routeLayer);const ln=L.polyline(c.pts,{color:acc,weight:editing?7:5,interactive:editing,bubblingMouseEvents:false}).addTo(routeLayer);if(editing){ln.on('click',ev=>{L.DomEvent.stop(ev);insertHandle(c,[ev.latlng.lat,ev.latlng.lng])});drawHandles(c)}if(fit)map.fitBounds(L.latLngBounds(c.pts),{padding:[30,30]})}
+  if(hoverMk)hoverMk.remove();hoverMk=L.circleMarker([0,0],{radius:7,color:'#fff',weight:2,fillColor:'#111',fillOpacity:1,interactive:false})}
+
+
+/* ---------- draw my own ---------- */
+let draw=null,editing=false;const drawLayer=L.layerGroup().addTo(map);
+function drawUpdate(){drawLayer.clearLayers();if(!draw)return;const acc=cv('--route');const pts=[].concat(...draw.segs.map((g,i)=>i?g.slice(1):g));
+  if(pts.length>1){L.polyline(pts,{color:'#fff',weight:8,opacity:.9,interactive:false}).addTo(drawLayer);L.polyline(pts,{color:acc,weight:5,dashArray:'1 9',lineCap:'round',interactive:false}).addTo(drawLayer);L.polyline(pts,{color:acc,weight:4,opacity:.8,interactive:false}).addTo(drawLayer)}
+  draw.w.slice(1).forEach(q=>L.marker(q,{interactive:false,icon:L.divIcon({className:'dpt',html:'<span></span>',iconSize:[12,12],iconAnchor:[6,6]})}).addTo(drawLayer));
+  const done=pts.length>1?cum(pts).at(-1):0,T=target(),back=draw.w.length>1&&!draw.closed?hav(draw.w.at(-1),st.start)*1.25:0;
+  $('#dDone').textContent=(done/M_PER()).toFixed(2);$('#dTarget').textContent=`${st.dist} ${st.unit} target`;$('#dBar').style.width=Math.min(100,done/T*100)+'%';
+  $('#dHint').textContent=draw.closed?`Loop closed at ${fmtD(done)}. Press Finish, or Undo to keep going.`:draw.w.length<2?'Click the map to add points. Each click follows real paths from your last point.':`Heading back to start would add roughly ${fmtD(back)}, about ${fmtD(done+back)} total. ${done+back<T*0.97?'Keep going.':done+back>T*1.05?'You’re past your target if you close now.':'Good time to close the loop.'}`;
+  $('#dUndo').disabled=draw.w.length<2||draw.busy;$('#dClose').disabled=draw.w.length<2||draw.closed||draw.busy;$('#dFinish').disabled=draw.w.length<2||draw.busy}
+async function addDrawPoint(ll,straight){if(draw.busy||draw.closed)return;let closing=false;if(draw.w.length>2){const a=map.latLngToContainerPoint(ll),b=map.latLngToContainerPoint(st.start);if(a.distanceTo(b)<22){ll=st.start;closing=true}}if(inZone(ll))return say('That point is inside an avoid zone.',true);draw.busy=true;drawUpdate();
+  try{const seg=straight?straightSeg(draw.w.at(-1),ll):await route([draw.w.at(-1),ll],true);draw.w.push(seg.at(-1));draw.segs.push(seg);draw.sl.push(!!straight);if(closing){draw.w[draw.w.length-1]=st.start;draw.closed=true}say('')}catch(e){say('Couldn’t route to that point: '+e.message,true)}draw.busy=false;drawUpdate()}
+$('#drawBtn').addEventListener('click',()=>{if(!st.start)return say('Set a start point first, then press Draw my own.',true);
+  if(st.click==='avoid'){st.click='start';updClick();setAvoidMode()}
+  editing=false;$('#editBtn').setAttribute('aria-pressed','false');$('#editHint').hidden=true;
+  draw={w:[st.start],segs:[[st.start]],sl:[],closed:false,busy:false};$('#drawBox').hidden=false;say('Drawing: click the map to add points.');drawMap();drawUpdate();setBtns();$('#drawBox').scrollIntoView({block:'nearest',behavior:'smooth'})});
+$('#dUndo').addEventListener('click',()=>{if(!draw||draw.w.length<2)return;draw.w.pop();draw.segs.pop();draw.sl.pop();draw.closed=false;drawUpdate()});
+$('#dClose').addEventListener('click',()=>{if(draw)addDrawPoint(st.start,straightMode).then(()=>{if(draw&&hav(draw.w.at(-1),st.start)<60)draw.closed=true;drawUpdate()})});
+$('#dCancel').addEventListener('click',()=>{draw=null;$('#drawBox').hidden=true;drawUpdate();drawMap();say('');setBtns()});
+$('#dFinish').addEventListener('click',async()=>{if(!draw||draw.w.length<2)return;const d=draw;d.busy=true;drawUpdate();say('Measuring elevation…');
+  try{const pts=[].concat(...d.segs.map((g,i)=>i?g.slice(1):g)),e=await elevation(pts);const c=Object.assign({own:true,label:d.closed?'My loop':'My route',w:d.w.slice(),sl:d.sl.slice(),legs:d.segs.slice(1).map(g=>g.slice()),oab:false,pts,L:cum(pts).at(-1),pf:parkFrac(e.p)},e,stats(e.d,e.h));
+    cands.unshift(c);sel=0;draw=null;$('#drawBox').hidden=true;drawUpdate();drawCands();drawMap(true);drawElev();say(`Your route: ${fmtD(c.L)}. Use Edit shape to fine-tune it, or Save to keep it.`)}
+  catch(e){d.busy=false;drawUpdate();say('Couldn’t finish: '+e.message,true)}setBtns()});
+
+document.querySelectorAll('.slT').forEach(b=>b.addEventListener('click',()=>setStraight(!straightMode)));
+function altLabel(){$('#altBtn').textContent=st.showAlts===false?'Show others':'Hide others'}
+$('#altBtn').addEventListener('click',()=>{st.showAlts=st.showAlts===false;save();altLabel();drawMap()});altLabel();
+/* ---------- edit shape ---------- */
+$('#editBtn').addEventListener('click',()=>{editing=!editing;$('#editBtn').setAttribute('aria-pressed',String(editing));$('#editHint').hidden=!editing;drawMap()});
+/* per-leg routing: each leg j (w[j]→w[j+1]) is kept separately so edits only re-route what changed */
+async function routeBreaks(locs,plain){const body={locations:locs.map(p=>({lat:+p[0].toFixed(6),lon:+p[1].toFixed(6),type:'break'})),costing:'pedestrian',costing_options:costing(plain),units:'kilometers',directions_type:'none'};if(st.zones.length)body.exclude_polygons=st.zones.map(zonePoly);
+  const j=await getJSON(VAL+'/route?json='+encodeURIComponent(JSON.stringify(body)));return j.trip.legs.map(l=>decode(l.shape))}
+async function fillLegs(c){const n=c.w.length-1;if(!c.legs||c.legs.length!==n)c.legs=Array(n).fill(null);const sl=c.sl||[];let j=0;
+  while(j<n){if(c.legs[j]){j++;continue}if(sl[j]){c.legs[j]=straightSeg(c.w[j],c.w[j+1]);j++;continue}
+    let k=j;while(k<n&&!c.legs[k]&&!sl[k]&&k-j<9)k++;const got=await routeBreaks(c.w.slice(j,k+1),true);for(let t=0;t<got.length&&j+t<k;t++)c.legs[j+t]=got[t];if(got.length<k-j)throw new Error('route came back incomplete');j=k}
+  return [].concat(...c.legs.map((g,i)=>i?g.slice(1):g))}
+function ensureSl(c){if(!c.sl||c.sl.length!==c.w.length-1)c.sl=Array(c.w.length-1).fill(false);return c.sl}
+function drawHandles(c){const last=c.oab?c.w.length:c.w.length-1;
+  for(let i=1;i<last;i++){const m=L.marker(c.w[i],{draggable:true,icon:L.divIcon({className:'hdl',html:'<span></span>',iconSize:[16,16],iconAnchor:[8,8]})}).addTo(routeLayer);
+    m.on('dragend',()=>{const q=m.getLatLng();c.w[i]=[q.lat,q.lng];const sl=ensureSl(c),v=shiftDown!==straightMode;if(c.legs){if(i-1<c.legs.length)c.legs[i-1]=null;if(i<c.legs.length)c.legs[i]=null}if(i-1<sl.length)sl[i-1]=v;if(i<sl.length)sl[i]=v;rebuild(c)});
+    m.on('click',ev=>{L.DomEvent.stop(ev);if(c.w.length<=2)return say('A route needs at least one point besides the start.',true);const sl=ensureSl(c);
+      c.w.splice(i,1);if(i<sl.length){sl.splice(i-1,2,sl[i-1]&&sl[i]);if(c.legs)c.legs.splice(i-1,2,null)}else{sl.splice(i-1,1);if(c.legs)c.legs.splice(i-1,1)}rebuild(c)})}}
+function insertHandle(c,q){let pos;
+  if(c.legs&&c.legs.length===c.w.length-1){let bj=0,bd=1e18;c.legs.forEach((g,j)=>{for(const p of g){const d=hav(p,q);if(d<bd){bd=d;bj=j}}});pos=bj+1}
+  else{const pts=c.oab?c.pts.slice(0,Math.ceil(c.pts.length/2)):c.pts;let iq=0,bd=1e18;pts.forEach((p,i)=>{const d=hav(p,q);if(d<bd){bd=d;iq=i}});
+    let from=0;pos=1;for(let j=1;j<c.w.length;j++){let bi=from,bdd=1e18;for(let i=from;i<pts.length;i++){const d=hav(pts[i],c.w[j]);if(d<bdd){bdd=d;bi=i}}if(bi<=iq)pos=j+1;from=bi}
+    if(!c.oab)pos=Math.min(pos,c.w.length-1);c.legs=null}
+  const sl=ensureSl(c),f=sl[pos-1]??false;c.w.splice(pos,0,q);sl.splice(pos-1,0,f);if(c.legs)c.legs.splice(pos-1,1,null,null);rebuild(c)}
+async function rebuild(c){if(busy)return;busy=true;setBtns();say('Re-routing…');
+  try{let pts=await fillLegs(c);if(c.oab)pts=pts.concat(pts.slice(0,-1).reverse());const e=await elevation(pts);Object.assign(c,{pts,L:cum(pts).at(-1),cumPts:null,pf:parkFrac(e.p)},e,stats(e.d,e.h));
+    if(!/edited|^My /.test(c.label))c.label+=' (edited)';say(`Updated: ${fmtD(c.L)} against your ${st.dist} ${st.unit} target.`)}
+  catch(err){say('Couldn’t re-route: '+err.message,true)}busy=false;drawCands();drawMap();drawElev();setBtns()}
+
+/* ---------- saved routes ---------- */
+const SKEY='runRoutePlannerSaved';let saved=[];try{saved=JSON.parse(localStorage.getItem(SKEY)||'[]');if(!Array.isArray(saved))saved=[]}catch(e){saved=[]}
+function persist(){try{localStorage.setItem(SKEY,JSON.stringify(saved));return true}catch(e){say('Couldn’t save: this browser’s storage is full or blocked.',true);return false}}
+function drawSaved(){const ul=$('#savedList');ul.innerHTML=saved.map((r,i)=>`<li><div class="nm">${esc(r.name)}</div><div class="meta">${(r.L/M_PER()).toFixed(2)} ${st.unit} · ${fmtH(r.gain)} ${hU()} climb${r.pf!=null?` · ${Math.round(r.pf*100)}% paths &amp; parks`:''} · saved ${esc(r.date)}</div><div class="acts"><button class="btn sm" data-open="${i}">Open</button><button class="btn sm" data-gpx="${i}">GPX</button><button class="btn sm" data-del="${i}">Delete</button></div></li>`).join('');$('#savedEmpty').hidden=saved.length>0}
+function fromSaved(r){const pts=decode(r.pts),d=r.d,h=r.h,p=resample(pts,cum(pts),d.length);return Object.assign({own:true,label:r.name,savedName:r.name,w:r.w,sl:r.sl||null,legs:r.legs?r.legs.map(g=>decode(g)):null,oab:!!r.oab,pts,L:r.L,pf:r.pf,d,h,p},stats(d,h))}
+$('#saveBtn').addEventListener('click',()=>{const c=cands[sel];if(!c)return;$('#saveName').value=c.savedName||`${(c.L/M_PER()).toFixed(1)} ${st.unit} ${c.label}`;$('#saveForm').hidden=false;$('#saveName').focus();$('#saveName').select()});
+$('#saveCancel').addEventListener('click',()=>{$('#saveForm').hidden=true});
+$('#saveForm').addEventListener('submit',e=>{e.preventDefault();const c=cands[sel];if(!c)return;const name=$('#saveName').value.trim()||c.label;
+  saved.unshift({name,date:new Date().toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}),L:c.L,gain:c.gain,pf:c.pf??null,oab:!!c.oab,w:c.w||null,sl:c.sl||null,legs:c.legs&&c.legs.every(Boolean)?c.legs.map(g=>encode(g)):null,pts:encode(c.pts),d:c.d.map(v=>Math.round(v)),h:c.h.map(v=>Math.round(v*10)/10)});
+  if(persist()){c.savedName=name;$('#saveForm').hidden=true;drawSaved();say(`Saved “${name}”.`)}else saved.shift()});
+$('#savedList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.open!=null){const c=fromSaved(saved[+b.dataset.open]);cands.unshift(c);sel=0;drawCands();drawMap(true);drawElev();setBtns();say(`Opened “${c.label}”.`)}
+  if(b.dataset.gpx!=null)gpxFor(fromSaved(saved[+b.dataset.gpx]));
+  if(b.dataset.del!=null){if(b.dataset.armed){saved.splice(+b.dataset.del,1);persist();drawSaved()}else{b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent='Delete'}},3000)}}});
+
+/* ---------- elevation chart ---------- */
+const svg=$('#esvg');
+function info(c,mn,mx){$('#eInfo').textContent=`${fmtD(c.L)} · ${fmtH(c.gain)} ${hU()} up · ${fmtH(c.loss)} ${hU()} down · max grade ${c.maxG.toFixed(1)}% · ${Math.round(mn)}–${Math.round(mx)} ${hU()}`}
+function pointAt(c,d){if(!c.cumPts)c.cumPts=cum(c.pts);const cp=c.cumPts,t=d/c.d.at(-1)*cp.at(-1);let j=0;while(j<cp.length-2&&cp[j+1]<t)j++;const s=(cp[j+1]-cp[j])||1,u=Math.min(1,Math.max(0,(t-cp[j])/s));return[c.pts[j][0]+(c.pts[j+1][0]-c.pts[j][0])*u,c.pts[j][1]+(c.pts[j+1][1]-c.pts[j][1])*u]}
+function drawElev(){const c=cands[sel];const W=svg.clientWidth,H=svg.clientHeight;if(!c||!W){svg.innerHTML='';$('#eInfo').textContent=c?'':'Find routes to see the profile.';return}
+  const acc=cv('--route'),f=st.unit==='mi'?3.28084:1,ys=c.sm.map(v=>v*f),mn=Math.min(...ys),mx=Math.max(...ys),rg=Math.max(mx-mn,st.unit==='mi'?200:60)*1.2,mid=(mx+mn)/2,lo=mid-rg/2,hi=mid+rg/2,L=c.d.at(-1);
+  const pl=44,pr=10,pt=8,pb=22,X=d=>pl+d/L*(W-pl-pr),Y=v=>pt+(hi-v)/(hi-lo)*(H-pt-pb);
+  const line=c.d.map((d,i)=>`${X(d).toFixed(1)},${Y(ys[i]).toFixed(1)}`).join(' ');
+  let g='';for(let t=0;t<=4;t++){const v=lo+(hi-lo)*t/4,y=Y(v);g+=`<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="currentColor" opacity=".08"/><text x="${pl-6}" y="${y+4}" text-anchor="end">${Math.round(v)}</text>`}
+  const step=W<520?Math.max(1,Math.ceil(L/M_PER()/3)):Math.max(0.5,Math.ceil(L/M_PER()/8));for(let k=step;k<L/M_PER();k+=step)g+=`<text x="${X(k*M_PER())}" y="${H-5}" text-anchor="middle">${k}</text>`;
+  svg.innerHTML=`<defs><linearGradient id="eg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${acc}" stop-opacity=".45"/><stop offset="1" stop-color="${acc}" stop-opacity=".05"/></linearGradient></defs>${g}<polygon points="${X(0)},${Y(lo)} ${line} ${X(L)},${Y(lo)}" fill="url(#eg)"/><polyline points="${line}" fill="none" stroke="${acc}" stroke-width="2"/><line id="hl" y1="${pt}" y2="${H-pb}" stroke="currentColor" opacity="0"/>`;
+  info(c,mn,mx);
+  svg.onmousemove=e=>{const r=svg.getBoundingClientRect(),x=e.clientX-r.left,d=Math.min(L,Math.max(0,(x-pl)/(W-pl-pr)*L));let i=0;while(i<c.d.length-1&&c.d[i]<d)i++;const hl=svg.querySelector('#hl');hl.setAttribute('x1',X(c.d[i]));hl.setAttribute('x2',X(c.d[i]));hl.setAttribute('opacity','.5');hoverMk.setLatLng(pointAt(c,c.d[i])).addTo(map);$('#eInfo').textContent=`${fmtD(c.d[i])} in · ${Math.round(ys[i])} ${hU()}`};
+  svg.onmouseleave=()=>{hoverMk.remove();const hl=svg.querySelector('#hl');if(hl)hl.setAttribute('opacity','0');info(c,mn,mx)}}
+const ro=new ResizeObserver(()=>drawElev());ro.observe($('#efig'));
+
+/* ---------- GPX export ---------- */
+$('#gpx').addEventListener('click',()=>{if(cands[sel])gpxFor(cands[sel])});
+function gpxFor(c){const cp=cum(c.pts),tot=cp.at(-1),eL=c.d.at(-1);let j=0;
+  const pts=c.pts.map((p,i)=>{const d=cp[i]/tot*eL;while(j<c.d.length-2&&c.d[j+1]<d)j++;const s=(c.d[j+1]-c.d[j])||1,u=Math.min(1,Math.max(0,(d-c.d[j])/s)),h=c.h[j]+(c.h[j+1]-c.h[j])*u;return`<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}"><ele>${h.toFixed(1)}</ele></trkpt>`}).join('\n');
+  const name=c.savedName||`${(c.L/M_PER()).toFixed(1)} ${st.unit} ${c.label}`;
+  const gpx=`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Running route planner" xmlns="http://www.topografix.com/GPX/1/1">\n<metadata><name>${esc(name)}</name></metadata>\n<trk><name>${esc(name)}</name><type>running</type><trkseg>\n${pts}\n</trkseg></trk>\n</gpx>\n`;
+  const url=URL.createObjectURL(new Blob([gpx],{type:'application/gpx+xml'}));const a=document.createElement('a');a.href=url;a.download=name.replace(/[^\w.\- ]+/g,'').replace(/\s+/g,'-')+'.gpx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}
+
+/* ---------- init ---------- */
+syncDist();onChange('mode');onChange('click');drawPins();drawZones();drawWps();drawSaved();setBtns();
+}
+</script>
+</body>
+</html>
