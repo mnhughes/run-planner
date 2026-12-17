@@ -305,7 +305,7 @@ button,input,select{font:inherit}
       <div class="dtop"><div class="dnum"><b id="dDone">0.00</b> <span>of <span id="dTarget"></span></span></div><div class="dbar"><i id="dBar"></i></div></div>
       <p class="hint" id="dHint">Click the map to add points. Each click follows real paths from your last point. Hold Shift (or turn on straight lines) to draw a straight segment where a path is missing. To retrace a path, click along it; click the green start dot to finish the loop exactly there.</p>
       <p class="hint">Suggested routes are hidden while you draw.</p>
-      <div class="row"><button class="btn sm" id="dUndo" type="button">Undo</button><button class="btn sm" id="dClose" type="button">Close loop</button><button class="btn sm" id="dFinish" type="button">Finish</button><button class="btn sm" id="dCancel" type="button">Cancel</button><button class="btn sm slT" type="button" aria-pressed="false">Straight lines: off</button></div>
+      <div class="row"><button class="btn sm" id="dUndo" type="button">Undo</button><button class="btn sm" id="dClose" type="button">Close loop</button><button class="btn sm" id="dBack" type="button" title="Return to the start along the same path">Back the way I came</button><button class="btn sm" id="dFinish" type="button">Finish</button><button class="btn sm" id="dCancel" type="button">Cancel</button><button class="btn sm slT" type="button" aria-pressed="false">Straight lines: off</button></div>
     </div>
   </div>
 </main>
@@ -586,19 +586,21 @@ function drawUpdate(){drawLayer.clearLayers();if(!draw)return;const acc=cv('--ro
   draw.w.slice(1).forEach(q=>L.marker(q,{interactive:false,icon:L.divIcon({className:'dpt',html:'<span></span>',iconSize:[12,12],iconAnchor:[6,6]})}).addTo(drawLayer));
   const done=pts.length>1?cum(pts).at(-1):0,T=target(),back=draw.w.length>1&&!draw.closed?hav(draw.w.at(-1),st.start)*1.25:0;
   $('#dDone').textContent=(done/M_PER()).toFixed(2);$('#dTarget').textContent=`${st.dist} ${st.unit} target`;$('#dBar').style.width=Math.min(100,done/T*100)+'%';
-  $('#dHint').textContent=draw.closed?`Loop closed at ${fmtD(done)}. Press Finish, or Undo to keep going.`:draw.w.length<2?'Click the map to add points. Each click follows real paths from your last point.':`Heading back to start would add roughly ${fmtD(back)}, about ${fmtD(done+back)} total. ${done+back<T*0.97?'Keep going.':done+back>T*1.05?'You’re past your target if you close now.':'Good time to close the loop.'}`;
-  $('#dUndo').disabled=draw.w.length<2||draw.busy;$('#dClose').disabled=draw.w.length<2||draw.closed||draw.busy;$('#dFinish').disabled=draw.w.length<2||draw.busy}
+  $('#dHint').textContent=draw.closed?`${draw.ret?'Out and back':'Loop closed'} at ${fmtD(done)}. Press Finish, or Undo to keep going.`:draw.w.length<2?'Click the map to add points. Each click follows real paths from your last point.':`Heading back to start would add roughly ${fmtD(back)}, about ${fmtD(done+back)} total. ${done+back<T*0.97?'Keep going.':done+back>T*1.05?'You’re past your target if you close now.':'Good time to close the loop.'}`;
+  $('#dUndo').disabled=draw.w.length<2||draw.busy;$('#dClose').disabled=$('#dBack').disabled=draw.w.length<2||draw.closed||draw.busy;$('#dFinish').disabled=draw.w.length<2||draw.busy}
 async function addDrawPoint(ll,straight){if(draw.busy||draw.closed)return;let closing=false;if(draw.w.length>2){const a=map.latLngToContainerPoint(ll),b=map.latLngToContainerPoint(st.start);if(a.distanceTo(b)<22){ll=st.start;closing=true}}if(inZone(ll))return say('That point is inside an avoid zone.',true);draw.busy=true;drawUpdate();
   try{const seg=straight?straightSeg(draw.w.at(-1),ll):await route([draw.w.at(-1),ll],true);draw.w.push(seg.at(-1));draw.segs.push(seg);draw.sl.push(!!straight);if(closing){draw.w[draw.w.length-1]=st.start;draw.closed=true}say('')}catch(e){say('Couldn’t route to that point: '+e.message,true)}draw.busy=false;drawUpdate()}
 $('#drawBtn').addEventListener('click',()=>{if(!st.start)return say('Set a start point first, then press Draw my own.',true);
   if(st.click==='avoid'){st.click='start';updClick();setAvoidMode()}
   editing=false;$('#editBtn').setAttribute('aria-pressed','false');$('#editHint').hidden=true;
   draw={w:[st.start],segs:[[st.start]],sl:[],closed:false,busy:false};$('#drawBox').hidden=false;say('Drawing: click the map to add points.');drawMap();drawUpdate();setBtns();app.toggleAttribute('data-min',true)});
-$('#dUndo').addEventListener('click',()=>{if(!draw||draw.w.length<2)return;draw.w.pop();draw.segs.pop();draw.sl.pop();draw.closed=false;drawUpdate()});
+$('#dUndo').addEventListener('click',()=>{if(!draw||draw.w.length<2)return;for(let n=draw.ret||1;n--;){draw.w.pop();draw.segs.pop();draw.sl.pop()}draw.ret=0;draw.closed=false;drawUpdate()});
+/* out and back: return to the start along the path already drawn (no new routing); one Undo removes the whole return leg */
+$('#dBack').addEventListener('click',()=>{if(!draw||draw.w.length<2||draw.closed||draw.busy)return;const n=draw.segs.length-1;for(let i=n;i>=1;i--){const g=draw.segs[i].slice().reverse();draw.segs.push(g);draw.w.push(g.at(-1));draw.sl.push(draw.sl[i-1])}draw.w[draw.w.length-1]=st.start;draw.ret=n;draw.closed=true;say('');drawUpdate()});
 $('#dClose').addEventListener('click',()=>{if(draw)addDrawPoint(st.start,straightMode).then(()=>{if(draw&&hav(draw.w.at(-1),st.start)<60)draw.closed=true;drawUpdate()})});
 $('#dCancel').addEventListener('click',()=>{draw=null;$('#drawBox').hidden=true;drawUpdate();drawMap();say('');setBtns();app.removeAttribute('data-min')});
 $('#dFinish').addEventListener('click',async()=>{if(!draw||draw.w.length<2)return;const d=draw;d.busy=true;drawUpdate();say('Measuring elevation…');
-  try{const pts=[].concat(...d.segs.map((g,i)=>i?g.slice(1):g)),e=await elevation(pts);const c=Object.assign({own:true,label:d.closed?'My loop':'My route',w:d.w.slice(),sl:d.sl.slice(),legs:d.segs.slice(1).map(g=>g.slice()),oab:false,pts,L:cum(pts).at(-1),pf:parkFrac(e.p)},e,stats(e.d,e.h));
+  try{const pts=[].concat(...d.segs.map((g,i)=>i?g.slice(1):g)),e=await elevation(pts);const c=Object.assign({own:true,label:d.ret?'My out and back':d.closed?'My loop':'My route',w:d.w.slice(),sl:d.sl.slice(),legs:d.segs.slice(1).map(g=>g.slice()),oab:false,pts,L:cum(pts).at(-1),pf:parkFrac(e.p)},e,stats(e.d,e.h));
     cands.unshift(c);sel=0;draw=null;$('#drawBox').hidden=true;drawUpdate();drawCands();drawMap(true);drawElev();say(`Your route: ${fmtD(c.L)}. Use Edit shape to fine-tune it, or Save to keep it.`);sheet('routes')}
   catch(e){d.busy=false;drawUpdate();say('Couldn’t finish: '+e.message,true)}setBtns()});
 
